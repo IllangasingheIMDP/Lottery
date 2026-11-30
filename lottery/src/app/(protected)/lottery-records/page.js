@@ -1,10 +1,12 @@
 'use client';
+import { useCanWrite } from '@/components/session-provider';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Header from '@/components/navbar';
 import { useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
 function LotteryRecordsContent() {
+  const canWrite = useCanWrite();
   // const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
   const searchParams = useSearchParams();
   const [date, setDate] = useState(() => {
@@ -41,7 +43,8 @@ function LotteryRecordsContent() {
   const [orderedCount, setOrderedCount] = useState({});
   const [dailyNote, setDailyNote] = useState('');
   const [showInactive, setShowInactive] = useState(false);
-  const [isEditingNote, setIsEditingNote] = useState(false);
+  const [editingNote, setIsEditingNote] = useState(false);
+  const isEditingNote = canWrite && editingNote;
   const [isSavingProfit, setIsSavingProfit] = useState(false);
   const [existingProfit, setExistingProfit] = useState(null);
   const [isProfitSaved, setIsProfitSaved] = useState(false);
@@ -714,44 +717,17 @@ function LotteryRecordsContent() {
                   </div>
                 )}
               </div>
-              <div className="flex gap-2">
-                {!isProfitSaved ? (
-                  <button
-                    onClick={handleSaveProfit}
-                    disabled={isSavingProfit || records.length === 0}
-                    className={`${
-                      isSavingProfit || records.length === 0
-                        ? 'bg-gray-400 cursor-not-allowed'
-                        : 'bg-green-600 hover:bg-green-700'
-                    } transition-colors text-white font-medium py-2.5 px-6 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-400 shadow-sm flex items-center gap-2`}
-                  >
-                    {isSavingProfit ? (
-                      <>
-                        <svg className="animate-spin h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                        </svg>
-                        Saving...
-                      </>
-                    ) : (
-                      <>
-                        <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
-                        </svg>
-                        Save Profit
-                      </>
-                    )}
-                  </button>
-                ) : (
-                  <>
+              {canWrite && (
+                <div className="flex gap-2">
+                  {!isProfitSaved ? (
                     <button
-                      onClick={handleUpdateProfit}
+                      onClick={handleSaveProfit}
                       disabled={isSavingProfit || records.length === 0}
                       className={`${
                         isSavingProfit || records.length === 0
                           ? 'bg-gray-400 cursor-not-allowed'
-                          : 'bg-blue-600 hover:bg-blue-700'
-                      } transition-colors text-white font-medium py-2.5 px-6 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-400 shadow-sm flex items-center gap-2`}
+                          : 'bg-green-600 hover:bg-green-700'
+                      } transition-colors text-white font-medium py-2.5 px-6 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-400 shadow-sm flex items-center gap-2`}
                     >
                       {isSavingProfit ? (
                         <>
@@ -759,32 +735,61 @@ function LotteryRecordsContent() {
                             <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                             <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                           </svg>
-                          Updating...
+                          Saving...
                         </>
                       ) : (
                         <>
                           <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
                           </svg>
-                          Update Profit
+                          Save Profit
                         </>
                       )}
                     </button>
-                    <button
-                      onClick={() => {
-                        setIsProfitSaved(false);
-                        setExistingProfit(null);
-                      }}
-                      className="bg-gray-500 hover:bg-gray-600 transition-colors text-white font-medium py-2.5 px-4 rounded-lg focus:outline-none focus:ring-2 focus:ring-gray-400 shadow-sm flex items-center gap-2"
-                    >
-                      <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                      </svg>
-                      Reset
-                    </button>
-                  </>
-                )}
-              </div>
+                  ) : (
+                    <>
+                      <button
+                        onClick={handleUpdateProfit}
+                        disabled={isSavingProfit || records.length === 0}
+                        className={`${
+                          isSavingProfit || records.length === 0
+                            ? 'bg-gray-400 cursor-not-allowed'
+                            : 'bg-blue-600 hover:bg-blue-700'
+                        } transition-colors text-white font-medium py-2.5 px-6 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-400 shadow-sm flex items-center gap-2`}
+                      >
+                        {isSavingProfit ? (
+                          <>
+                            <svg className="animate-spin h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                            Updating...
+                          </>
+                        ) : (
+                          <>
+                            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                            </svg>
+                            Update Profit
+                          </>
+                        )}
+                      </button>
+                      <button
+                        onClick={() => {
+                          setIsProfitSaved(false);
+                          setExistingProfit(null);
+                        }}
+                        className="bg-gray-500 hover:bg-gray-600 transition-colors text-white font-medium py-2.5 px-4 rounded-lg focus:outline-none focus:ring-2 focus:ring-gray-400 shadow-sm flex items-center gap-2"
+                      >
+                        <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                        Reset
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -861,12 +866,14 @@ function LotteryRecordsContent() {
                   </div>
                 </div>
                 <div className="p-4 flex flex-col gap-2">
-                  <button
-                    onClick={() => handleAddEdit(shop.id)}
-                    className="bg-blue-500 hover:bg-blue-600 text-white font-medium py-2 px-4 rounded text-sm focus:outline-none focus:shadow-outline w-full"
-                  >
-                    Add/Edit Record
-                  </button>
+                  {canWrite && (
+                    <button
+                      onClick={() => handleAddEdit(shop.id)}
+                      className="bg-blue-500 hover:bg-blue-600 text-white font-medium py-2 px-4 rounded text-sm focus:outline-none focus:shadow-outline w-full"
+                    >
+                      Add/Edit Record
+                    </button>
+                  )}
                   <button
                     onClick={() => handleView(shop.id)}
                     className="bg-green-500 hover:bg-green-600 text-white font-medium py-2 px-4 rounded text-sm focus:outline-none focus:shadow-outline w-full"
@@ -965,7 +972,7 @@ function LotteryRecordsContent() {
             <div className="bg-gray-50 p-4 rounded-lg">
               <div className="flex justify-between items-start mb-2">
                 <h3 className="text-gray-700 font-medium">Daily Note</h3>
-                {!isEditingNote ? (
+                {canWrite && (!isEditingNote ? (
                   <button
                     onClick={() => setIsEditingNote(true)}
                     className="bg-blue-500 hover:bg-blue-600 text-white text-sm font-medium py-1 px-3 rounded flex items-center"
@@ -1007,7 +1014,7 @@ function LotteryRecordsContent() {
                       </button>
                     )}
                   </div>
-                )}
+                ))}
               </div>
               {isEditingNote ? (
                 <textarea

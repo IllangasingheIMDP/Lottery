@@ -1,0 +1,3 @@
+# Local database exports and connection settings
+/dump-defaultdb-*.sql
+/.migration-local/

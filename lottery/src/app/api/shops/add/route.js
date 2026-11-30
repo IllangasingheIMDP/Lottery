@@ -1,9 +1,9 @@
 import db from '@/lib/db';
-import { authenticate } from '@/lib/auth';
+import { requireAccess } from '@/lib/auth';
 import redis from '@/lib/redis';
 
 export async function POST(req) {
-  const auth = authenticate(req,['samarakoonkumara@gmail.com']);
+  const auth = await requireAccess(req);
   if (auth.error) {
     return new Response(
       JSON.stringify({ error: auth.error }),
@@ -15,7 +15,7 @@ export async function POST(req) {
 
   try {
     await db.query(
-      'INSERT INTO shops (name, contact_number, address, active) VALUES (?, ?, ?, TRUE)',
+      'INSERT INTO lottery.shops (name, contact_number, address, active) VALUES ($1, $2, $3, 1)',
       [name, contact_number, address]
     );
 

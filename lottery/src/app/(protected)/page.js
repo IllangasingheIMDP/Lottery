@@ -1,4 +1,5 @@
 'use client';
+import { useCanWrite } from '@/components/session-provider';
 import Head from 'next/head';
 <Head>
   <link rel="preload" href="/dashboard_bg.webp" as="image" />
@@ -9,6 +10,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Header from '@/components/navbar';
 export default function Dashboard() {
+  const canWrite = useCanWrite();
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -285,10 +287,10 @@ export default function Dashboard() {
                                     </td>
                                     <td className="px-3 sm:px-6 py-3 whitespace-nowrap text-sm">
                                       <Link
-                                        href={`/add-edit-record?shopId=${shop.shop_id}&date=${record.date}`}
+                                        href={`${canWrite ? "/add-edit-record" : "/view-record"}?shopId=${shop.shop_id}&date=${record.date}`}
                                         className="text-blue-600 hover:text-blue-800 font-medium"
                                       >
-                                        Edit
+                                        {canWrite ? 'Edit' : 'View'}
                                       </Link>
                                     </td>
                                   </tr>

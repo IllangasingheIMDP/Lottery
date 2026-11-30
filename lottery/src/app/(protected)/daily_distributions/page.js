@@ -1,4 +1,5 @@
 'use client';
+import { useCanWrite } from '@/components/session-provider';
 import { useEffect, useState } from 'react';
 import Header from '@/components/navbar';
 
@@ -20,6 +21,7 @@ function computeDayType(dateStr) {
 }
 
 export default function DailyDistributionsPage() {
+	const canWrite = useCanWrite();
 	const [shops, setShops] = useState([]);
 	const [selectedShop, setSelectedShop] = useState('');
 	const [date, setDate] = useState(formatDate(new Date()));
@@ -27,7 +29,8 @@ export default function DailyDistributionsPage() {
 	const [rules, setRules] = useState([]); // effective rules
 	const [mode, setMode] = useState('general'); // 'general' | 'date-specific' | 'general-edit'
 	const [dayType, setDayType] = useState(computeDayType(formatDate(new Date())));
-	const [editMode, setEditMode] = useState(false);
+	const [editing, setEditMode] = useState(false);
+	const editMode = canWrite && editing;
 	const [editingQuantities, setEditingQuantities] = useState({});
 	const [holidayOverride, setHolidayOverride] = useState(false);
 	const [saving, setSaving] = useState(false);
@@ -454,7 +457,7 @@ export default function DailyDistributionsPage() {
 						</div>
 					</div>
 					<div className="flex flex-col justify-end">
-						{!editMode && (
+						{canWrite && !editMode && (
 							<div className="flex gap-2">
 								<button
 									disabled={!selectedShop || dataLoading}
@@ -733,7 +736,7 @@ export default function DailyDistributionsPage() {
 			</div>
 
 			{/* Bulk Copy Modal */}
-			{showBulkModal && (
+			{canWrite && showBulkModal && (
 				<div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
 					<div className="bg-[#181c2b] rounded-2xl border border-blue-800/50 shadow-2xl max-w-lg w-full p-6">
 						<h2 className="text-xl font-bold bg-gradient-to-r from-emerald-400 to-cyan-400 bg-clip-text text-transparent mb-4">Bulk Copy (All Shops)</h2>
@@ -784,7 +787,7 @@ export default function DailyDistributionsPage() {
 			)}
 
 			{/* Copy from Previous Date Modal */}
-			{showCopyModal && (
+			{canWrite && showCopyModal && (
 				<div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
 					<div className="bg-[#181c2b] rounded-2xl border border-blue-800/50 shadow-2xl max-w-md w-full p-6">
 						<h2 className="text-xl font-bold bg-gradient-to-r from-purple-400 to-pink-400 bg-clip-text text-transparent mb-4">Copy from Previous Date</h2>

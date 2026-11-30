@@ -1,9 +1,9 @@
 // app/api/daily_records/route.js
-import { authenticate } from '@/lib/auth';
+import { requireAccess } from '@/lib/auth';
 import db from '@/lib/db';
 
 export async function GET(req) {
-  const auth = authenticate(req,['samarakoonkumara@gmail.com']);
+  const auth = await requireAccess(req);
   if (auth.error) {
     return new Response(JSON.stringify({ error: auth.error }), { status: auth.status });
   }
@@ -16,11 +16,9 @@ export async function GET(req) {
     return new Response(JSON.stringify({ error: 'Missing required parameters' }), { status: 400 });
   }
 
-  let conn;
   try {
-    conn = await db.getConnection();
-    const [rows] = await conn.query(
-      'SELECT d.*,s.name FROM daily_records as d join shops as s on d.shop_id=s.id  WHERE shop_id = ? AND date = ?',
+    const { rows } = await db.query(
+      'SELECT d.*, s.name FROM lottery.daily_records d JOIN lottery.shops s ON d.shop_id = s.id WHERE d.shop_id = $1 AND d.date = $2',
       [shop_id, date]
     );
     
@@ -38,14 +36,12 @@ export async function GET(req) {
     return new Response(JSON.stringify(rows[0]), { status: 200 });
   } catch (err) {
     console.error('GET /daily_records error:', err);
-    return new Response(JSON.stringify({ error: 'Server error', details: err.message }), { status: 500 });
-  } finally {
-    if (conn) conn.release();
+    return new Response(JSON.stringify({ error: 'Server error' }), { status: 500 });
   }
 }
 
 export async function POST(req) {
-  const auth = authenticate(req,['samarakoonkumara@gmail.com']);
+  const auth = await requireAccess(req);
   if (auth.error) {
     return new Response(JSON.stringify({ error: auth.error }), { status: auth.status });
   }
@@ -58,14 +54,14 @@ export async function POST(req) {
 
   let conn;
   try {
-    conn = await db.getConnection();
-    await conn.beginTransaction();
+    conn = await db.connect();
+    await conn.query('BEGIN');
 
     if (step === 1) {
       const { price_per_lottery, lottery_quantity } = data;
       const total_worth = price_per_lottery * lottery_quantity;
       await conn.query(
-        'UPDATE daily_records SET price_per_lottery = ?, lottery_quantity = ?, total_worth = ?, step = 1 WHERE id = ?',
+        'UPDATE lottery.daily_records SET price_per_lottery = $1, lottery_quantity = $2, total_worth = $3, step = 1 WHERE id = $4',
         [price_per_lottery, lottery_quantity, total_worth, id]);
     }
 
@@ -74,12 +70,12 @@ export async function POST(req) {
       const { cash_given, got_tickets_total_price, completed } = data;
       if (completed) {
         await conn.query(
-          'UPDATE daily_records SET cash_given = ?, got_tickets_total_price = ?, step = 2, completed = 1 WHERE id = ?',
+          'UPDATE lottery.daily_records SET cash_given = $1, got_tickets_total_price = $2, step = 2, completed = 1 WHERE id = $3',
           [cash_given, got_tickets_total_price, id]
         );
       } else {
         await conn.query(
-          'UPDATE daily_records SET cash_given = ?, got_tickets_total_price = ?, step = 2 WHERE id = ?',
+          'UPDATE lottery.daily_records SET cash_given = $1, got_tickets_total_price = $2, step = 2 WHERE id = $3',
           [cash_given, got_tickets_total_price, id]
         );
       }
@@ -90,7 +86,7 @@ export async function POST(req) {
         0
       );
       await conn.query(
-        'UPDATE daily_records SET nlb = ?, nlb_total_price = ?, step = 3 WHERE id = ?',
+        'UPDATE lottery.daily_records SET nlb = $1, nlb_total_price = $2, step = 3 WHERE id = $3',
         [nlb, nlb_total_price, id]
       );
     } else if (step === 4) {
@@ -101,8 +97,8 @@ export async function POST(req) {
       );
       
       // Fetch the current record to check equality
-      const [records] = await conn.query(
-        'SELECT nlb_total_price, got_tickets_total_price FROM daily_records WHERE id = ?',
+      const { rows: records } = await conn.query(
+        'SELECT nlb_total_price, got_tickets_total_price FROM lottery.daily_records WHERE id = $1 FOR NO KEY UPDATE',
         [id]
       );
       
@@ -118,7 +114,7 @@ export async function POST(req) {
       const equality_check =  ((nlb_total_price+dlb_total_price) === got_tickets_total_price) ? 1 : 0;
       //console.log(nlb_total_price, got_tickets_total_price, dlb_total_price,equality_check);
       await conn.query(
-        'UPDATE daily_records SET dlb = ?, dlb_total_price = ?, equality_check = ?, step = 4 WHERE id = ?',
+        'UPDATE lottery.daily_records SET dlb = $1, dlb_total_price = $2, equality_check = $3, step = 4 WHERE id = $4',
         [dlb, dlb_total_price, equality_check, id]
       );
     } else if (step === 5) {
@@ -128,21 +124,21 @@ export async function POST(req) {
         0
       );
       await conn.query(
-        'UPDATE daily_records SET faulty = ?, faulty_total_price = ?, step = 5 WHERE id = ?',
+        'UPDATE lottery.daily_records SET faulty = $1, faulty_total_price = $2, step = 5 WHERE id = $3',
         [faulty, faulty_total_price, id]
       );
     } else if (step === 6) {
       const { special_lotteries_note } = data;
       await conn.query(
-        'UPDATE daily_records SET special_lotteries_note = ?, step = 6, completed = 1 WHERE id = ?',
+        'UPDATE lottery.daily_records SET special_lotteries_note = $1, step = 6, completed = 1 WHERE id = $2',
         [special_lotteries_note, id]
       );
     }
     
     // Update balanced status after relevant steps (steps 2, 5, 6 can affect balance)
     if ([2, 5, 6].includes(step)) {
-      const [records] = await conn.query(
-        'SELECT total_worth, faulty_total_price, cash_given, got_tickets_total_price FROM daily_records WHERE id = ?',
+      const { rows: records } = await conn.query(
+        'SELECT total_worth, faulty_total_price, cash_given, got_tickets_total_price FROM lottery.daily_records WHERE id = $1',
         [id]
       );
       
@@ -156,24 +152,21 @@ export async function POST(req) {
         const balanced = total_worth === (faulty_total_price + cash_given + got_tickets_total_price) ? 1 : 0;
         
         await conn.query(
-          'UPDATE daily_records SET balanced = ? WHERE id = ?',
+          'UPDATE lottery.daily_records SET balanced = $1 WHERE id = $2',
           [balanced, id]
         );
       }
     }
 
-    await conn.commit();
+    await conn.query('COMMIT');
     return new Response(JSON.stringify({ 
       message: `Step ${step} saved successfully`,
       id: id
     }), { status: 200 });
   } catch (error) {
-    if (conn) await conn.rollback();
+    if (conn) await conn.query('ROLLBACK');
     console.error('POST /daily_records error:', error);
-    return new Response(JSON.stringify({ 
-      error: 'Failed to save step', 
-      details: error.message 
-    }), { status: 500 });
+    return new Response(JSON.stringify({ error: 'Failed to save step' }), { status: 500 });
   } finally {
     if (conn) conn.release();
   }

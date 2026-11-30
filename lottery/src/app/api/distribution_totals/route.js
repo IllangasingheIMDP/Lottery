@@ -1,5 +1,5 @@
 import db from '@/lib/db';
-import { authenticate } from '@/lib/auth';
+import { requireAccess } from '@/lib/auth';
 
 // Parse YYYY-MM-DD as a local date to avoid UTC skew
 function parseLocalYMD(dateStr) {
@@ -19,7 +19,7 @@ function computeDayType(dateStr) {
 // Returns aggregated distribution quantities across ALL active shops per lottery for each date.
 // Logic: For each shop & lottery & date, use date-specific rule if exists; otherwise fall back to general rule for computed day_type; else 0.
 export async function GET(req) {
-  const auth = authenticate(req, ['samarakoonkumara@gmail.com']);
+  const auth = await requireAccess(req);
   if (auth.error) {
     return new Response(JSON.stringify({ error: auth.error }), { status: auth.status });
   }
@@ -36,28 +36,29 @@ export async function GET(req) {
 
   let conn;
   try {
-    conn = await db.getConnection();
+    conn = await db.connect();
 
     // Active shops
-    const [shops] = await conn.query(`SELECT id FROM shops WHERE active = 1`);
+    const { rows: shops } = await conn.query(`SELECT id FROM lottery.shops WHERE active = 1`);
     const shopIds = shops.map(s => s.id);
 
     // Lotteries
-    const [lotteries] = await conn.query(`SELECT id, name, category FROM lottery_types ORDER BY name`);
+    const { rows: lotteries } = await conn.query(`SELECT id, name, category FROM lottery.lottery_types ORDER BY name`);
 
     // Date-specific rules for these dates
-    const [dateSpecificRows] = await conn.query(`
-      SELECT shop_id, lottery_id, quantity, DATE_FORMAT(date, '%Y-%m-%d') AS date
-      FROM distribution_rules
-      WHERE date IN (?)
+    const { rows: dateSpecificRows } = await conn.query(`
+      SELECT shop_id, lottery_id, quantity, TO_CHAR(date, 'YYYY-MM-DD') AS date
+      FROM lottery.distribution_rules
+      WHERE date = ANY($1::date[])
     `, [dates]);
 
     // General rules for needed day types
     const neededDayTypes = Array.from(new Set(dates.map(d => computeDayType(d))));
-    const [generalRows] = await conn.query(`
-      SELECT shop_id, lottery_id, quantity, day_type
-      FROM distribution_rules
-      WHERE date IS NULL AND day_type IN (?)
+    const { rows: generalRows } = await conn.query(`
+      SELECT DISTINCT ON (day_type, shop_id, lottery_id) shop_id, lottery_id, quantity, day_type
+      FROM lottery.distribution_rules
+      WHERE date IS NULL AND day_type = ANY($1::lottery.distribution_day[])
+      ORDER BY day_type, shop_id, lottery_id, rule_id DESC
     `, [neededDayTypes]);
 
     // Build maps

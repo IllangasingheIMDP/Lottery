@@ -1,38 +1,31 @@
 'use client';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 
 export default function Header() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const pathname = usePathname();
-  const router = useRouter();
 
   useEffect(() => {
     const fetchUser = async () => {
       try {
         setLoading(true);
         const res = await fetch('/api/user');
-        if (!res.ok){ 
-            router.push('/login');
-            throw new Error('Failed to fetch user data');
-            
-        }
+        if (!res.ok) return;
         const data = await res.json();
         setUser(data);
       } catch (err) {
         console.error(err);
-        // If user data can't be fetched, they might not be logged in
-        // You could redirect to login page here if appropriate
       } finally {
         setLoading(false);
       }
     };
     
     fetchUser();
-  }, [router]);
+  }, []);
 
   const handleLogout = async () => {
     try {
@@ -44,8 +37,7 @@ export default function Header() {
       });
       
       if (res.ok) {
-        // Redirect to login page after successful logout
-        router.push('/login');
+        window.location.replace('/login');
       } else {
         console.error('Logout failed');
       }

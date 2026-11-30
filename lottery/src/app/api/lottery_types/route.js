@@ -1,9 +1,9 @@
 import db from '@/lib/db';
-import { authenticate } from '@/lib/auth';
+import { requireAccess } from '@/lib/auth';
 import redis from '@/lib/redis';
 
 export async function GET(req) {
-  const auth = authenticate(req,['samarakoonkumara@gmail.com']);
+  const auth = await requireAccess(req);
   if (auth.error) {
     return new Response(
       JSON.stringify({ error: auth.error }),
@@ -22,8 +22,7 @@ export async function GET(req) {
       });
     }
 
-    // db.query() returns [rows, fields]
-    const [lotteryTypes] = await db.query('SELECT * FROM lottery_types');
+    const { rows: lotteryTypes } = await db.query('SELECT * FROM lottery.lottery_types');
     const responseJson = JSON.stringify(lotteryTypes);
 
     // Cache for 24 hours (86400 seconds)

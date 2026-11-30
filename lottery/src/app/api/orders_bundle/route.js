@@ -1,5 +1,5 @@
 import db from '@/lib/db';
-import { authenticate } from '@/lib/auth';
+import { requireAccess } from '@/lib/auth';
 import redis from '@/lib/redis';
 
 // Parse YYYY-MM-DD as a local date to avoid UTC skew
@@ -19,7 +19,7 @@ function computeDayType(dateStr) {
 // GET /api/orders_bundle?dates=YYYY-MM-DD,YYYY-MM-DD
 // Returns all data needed for Orders page in a single call.
 export async function GET(req) {
-  const auth = authenticate(req, ['samarakoonkumara@gmail.com']);
+  const auth = await requireAccess(req);
   if (auth.error) {
     return new Response(JSON.stringify({ error: auth.error }), { status: auth.status });
   }
@@ -39,14 +39,14 @@ export async function GET(req) {
 
   let conn;
   try {
-    conn = await db.getConnection();
+    conn = await db.connect();
 
     // Check Redis for Lottery Types
     let lotteryTypes = await redis.get('cache:lottery_types');
     if (lotteryTypes) {
       lotteryTypes = JSON.parse(lotteryTypes);
     } else {
-      [lotteryTypes] = await conn.query('SELECT id, name, category FROM lottery_types ORDER BY name');
+      ({ rows: lotteryTypes } = await conn.query('SELECT id, name, category FROM lottery.lottery_types ORDER BY name'));
       await redis.set('cache:lottery_types', JSON.stringify(lotteryTypes), { EX: 86400 });
     }
 
@@ -55,9 +55,9 @@ export async function GET(req) {
     if (defaultQuantities) {
       defaultQuantities = JSON.parse(defaultQuantities);
     } else {
-      const [defaultRows] = await conn.query(`
-        SELECT lottery_type_id, SUM(quantity) as default_quantity
-        FROM orders
+      const { rows: defaultRows } = await conn.query(`
+        SELECT lottery_type_id, SUM(quantity)::numeric AS default_quantity
+        FROM lottery.orders
         GROUP BY lottery_type_id
       `);
       defaultQuantities = {};
@@ -74,9 +74,9 @@ export async function GET(req) {
       shops = JSON.parse(shops);
     } else {
       const shopQuery = includeInactive
-        ? 'SELECT * FROM shops'
-        : 'SELECT * FROM shops WHERE active = TRUE';
-      [shops] = await conn.query(shopQuery);
+        ? 'SELECT * FROM lottery.shops'
+        : 'SELECT * FROM lottery.shops WHERE active = 1';
+      ({ rows: shops } = await conn.query(shopQuery));
       await redis.set(shopCacheKey, JSON.stringify(shops), { EX: 86400 });
     }
 
@@ -84,17 +84,18 @@ export async function GET(req) {
     // If we included inactive shops, filter for active ones. If not, map all.
     const activeShopIds = shops.filter(s => s.active || s.active === 1).map(s => s.id);
 
-    const [dateSpecificRows] = await conn.query(`
-      SELECT shop_id, lottery_id, quantity, DATE_FORMAT(date, '%Y-%m-%d') AS date
-      FROM distribution_rules
-      WHERE date IN (?)
+    const { rows: dateSpecificRows } = await conn.query(`
+      SELECT shop_id, lottery_id, quantity, TO_CHAR(date, 'YYYY-MM-DD') AS date
+      FROM lottery.distribution_rules
+      WHERE date = ANY($1::date[])
     `, [dates]);
 
     const neededDayTypes = Array.from(new Set(dates.map(d => computeDayType(d))));
-    const [generalRows] = await conn.query(`
-      SELECT shop_id, lottery_id, quantity, day_type
-      FROM distribution_rules
-      WHERE date IS NULL AND day_type IN (?)
+    const { rows: generalRows } = await conn.query(`
+      SELECT DISTINCT ON (day_type, shop_id, lottery_id) shop_id, lottery_id, quantity, day_type
+      FROM lottery.distribution_rules
+      WHERE date IS NULL AND day_type = ANY($1::lottery.distribution_day[])
+      ORDER BY day_type, shop_id, lottery_id, rule_id DESC
     `, [neededDayTypes]);
 
     const dateSpecificMap = {};
@@ -147,18 +148,18 @@ export async function GET(req) {
 
     const fromDate = dates[0];
     const toDate = dates[dates.length - 1];
-    const [orderingNotes] = await conn.query(
+    const { rows: orderingNotes } = await conn.query(
       `
       SELECT 
         id,
         shop_id,
-        DATE_FORMAT(note_date, '%Y-%m-%d') AS note_date,
+        TO_CHAR(note_date, 'YYYY-MM-DD') AS note_date,
         message,
         is_read,
         created_at,
         updated_at
-      FROM ordering_notes
-      WHERE note_date BETWEEN ? AND ?
+      FROM lottery.ordering_notes
+      WHERE note_date BETWEEN $1 AND $2
       ORDER BY note_date DESC, id DESC
       LIMIT 200
     `,

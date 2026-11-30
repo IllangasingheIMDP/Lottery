@@ -1,9 +1,9 @@
 import db from '@/lib/db';
-import { authenticate } from '@/lib/auth';
+import { requireAccess } from '@/lib/auth';
 import redis from '@/lib/redis';
 
 export async function GET(req) {
-  const auth = authenticate(req,['samarakoonkumara@gmail.com']);
+  const auth = await requireAccess(req);
   if (auth.error) {
     return new Response(
       JSON.stringify({ error: auth.error }),
@@ -27,10 +27,10 @@ export async function GET(req) {
     }
 
     const query = includeInactive 
-      ? 'SELECT * FROM shops'
-      : 'SELECT * FROM shops WHERE active = TRUE';
+      ? 'SELECT * FROM lottery.shops'
+      : 'SELECT * FROM lottery.shops WHERE active = 1';
 
-    const [shops] = await db.query(query);
+    const { rows: shops } = await db.query(query);
     const shopsJson = JSON.stringify(shops);
 
     // Cache for 24 hours (86400 seconds)
@@ -50,7 +50,7 @@ export async function GET(req) {
 }
 
 export async function DELETE(req) {
-  const auth = authenticate(req, ['samarakoonkumara@gmail.com']);
+  const auth = await requireAccess(req);
   if (auth.error) {
     return new Response(
       JSON.stringify({ error: auth.error }),
@@ -61,7 +61,7 @@ export async function DELETE(req) {
   try {
     const { id } = await req.json();
     // Instead of deleting, update the active status
-    await db.query('UPDATE shops SET active = FALSE WHERE id = ?', [id]);
+    await db.query('UPDATE lottery.shops SET active = 0 WHERE id = $1', [id]);
 
     // Invalidate caches
     await redis.del(['cache:shops:active', 'cache:shops:all']);
@@ -81,7 +81,7 @@ export async function DELETE(req) {
 
 // Add new endpoint to reactivate shops
 export async function PATCH(req) {
-  const auth = authenticate(req, ['samarakoonkumara@gmail.com']);
+  const auth = await requireAccess(req);
   if (auth.error) {
     return new Response(
       JSON.stringify({ error: auth.error }),
@@ -91,14 +91,18 @@ export async function PATCH(req) {
 
   try {
     const { id, active } = await req.json();
-    await db.query('UPDATE shops SET active = ? WHERE id = ?', [active, id]);
+    const status = [true, 1, '1'].includes(active) ? 1 : 0;
+    if (!id || ![true, false, 1, 0, '1', '0'].includes(active)) {
+      return new Response(JSON.stringify({ error: 'Shop id and active status are required' }), { status: 400 });
+    }
+    await db.query('UPDATE lottery.shops SET active = $1 WHERE id = $2', [status, id]);
     
     // Invalidate caches
     await redis.del(['cache:shops:active', 'cache:shops:all']);
 
     return new Response(
       JSON.stringify({ 
-        message: active ? 'Shop activated successfully' : 'Shop deactivated successfully' 
+        message: status ? 'Shop activated successfully' : 'Shop deactivated successfully'
       }),
       { status: 200 }
     );
@@ -113,7 +117,7 @@ export async function PATCH(req) {
 
 // Update shop details (name, contact_number, address)
 export async function PUT(req) {
-  const auth = authenticate(req, ['samarakoonkumara@gmail.com']);
+  const auth = await requireAccess(req);
   if (auth.error) {
     return new Response(
       JSON.stringify({ error: auth.error }),
@@ -133,12 +137,12 @@ export async function PUT(req) {
 
     // Use COALESCE to support partial updates
     await db.query(
-      `UPDATE shops
+      `UPDATE lottery.shops
        SET 
-         name = COALESCE(?, name),
-         contact_number = COALESCE(?, contact_number),
-         address = COALESCE(?, address)
-       WHERE id = ?`,
+         name = COALESCE($1, name),
+         contact_number = COALESCE($2, contact_number),
+         address = COALESCE($3, address)
+       WHERE id = $4`,
       [name ?? null, contact_number ?? null, address ?? null, id]
     );
 

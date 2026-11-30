@@ -1,27 +1,16 @@
 import db from '@/lib/db';
-import { authenticate } from '@/lib/auth';
+import { authResponse, logAuthError, requireAccess } from '@/lib/auth';
 
-export async function GET(req) {
-  const auth = authenticate(req,['samarakoonkumara@gmail.com']);
-  
-  if (auth.error) {
-    return new Response(
-      JSON.stringify({ error: auth.error }),
-      { status: auth.status }
-    );
-  }
+export async function GET(request) {
+  const auth = await requireAccess(request);
+  if (auth.error) return authResponse({ error: auth.error }, auth.status);
 
   try {
-    // db.query() returns [rows, fields]
-    const [rows] = await db.query('SELECT username FROM users WHERE gmail = ?', [auth.user.gmail]);
-    const user = rows[0];
-    
-    return new Response(JSON.stringify(user), { status: 200 });
-  }catch (error) {
-    console.error('GET /api/user error:', error);
-    return new Response(
-      JSON.stringify({ error: 'Server error' }),
-      { status: 500 }
-    );
+    const { rows: [profile] } = await db.query('SELECT username FROM lottery.users WHERE id = $1', [auth.user.id]);
+    if (!profile) return authResponse({ error: 'Sign in required' }, 401);
+    return authResponse({ username: profile.username || auth.user.email, canWrite: auth.user.canWrite });
+  } catch (error) {
+    logAuthError('profile lookup', error);
+    return authResponse({ error: 'Profile temporarily unavailable' }, 503);
   }
 }
