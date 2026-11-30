@@ -1,4 +1,5 @@
 'use client';
+import { useCanWrite } from '@/components/session-provider';
 import { useState, useEffect } from 'react';
 import { IoArrowBack } from 'react-icons/io5';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -1163,6 +1164,16 @@ function Step5({ initialData, onSubmit, loading }) {
 }
 
 export default function AddEditRecord() {
+  const canWrite = useCanWrite();
+  if (!canWrite) {
+    return (
+      <>
+        <Header />
+        <main className="p-6">Editing records requires write access.</main>
+      </>
+    );
+  }
+
   return (
     <Suspense fallback={<div>Loading...</div>}>
       <AddEditRecordContent />

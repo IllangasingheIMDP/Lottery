@@ -1,13 +1,16 @@
 'use client';
+import { useCanWrite } from '@/components/session-provider';
 import { useState, useEffect } from 'react';
 import Header from '@/components/navbar';
 export default function OrderingDetails() {
+  const canWrite = useCanWrite();
   // State variables
   const [shops, setShops] = useState([]);
   const [nlbLotteries, setNlbLotteries] = useState([]);
   const [dlbLotteries, setDlbLotteries] = useState([]);
   const [ordersMap, setOrdersMap] = useState({});
-  const [isEditing, setIsEditing] = useState(false);
+  const [editing, setIsEditing] = useState(false);
+  const isEditing = canWrite && editing;
   const [originalOrders, setOriginalOrders] = useState({});
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('all'); // For mobile view - 'all', 'nlb', or 'dlb'
@@ -420,7 +423,7 @@ export default function OrderingDetails() {
       <div className="flex justify-between items-center mb-4">
         <h1 className="text-2xl font-bold text-gray-800">Lottery Ordering Details</h1>
         <div>
-          {!isEditing ? (
+          {canWrite && (!isEditing ? (
             <button
               onClick={handleEdit}
               className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600 transition-colors"
@@ -442,7 +445,7 @@ export default function OrderingDetails() {
                 Cancel
               </button>
             </div>
-          )}
+          ))}
         </div>
       </div>
 

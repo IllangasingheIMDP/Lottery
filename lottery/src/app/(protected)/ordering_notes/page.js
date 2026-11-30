@@ -1,9 +1,11 @@
 'use client';
+import { useCanWrite } from '@/components/session-provider';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Header from '@/components/navbar';
 
 export default function OrderingNotesPage() {
+  const canWrite = useCanWrite();
   const [shops, setShops] = useState([]);
   const [notes, setNotes] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -228,96 +230,98 @@ export default function OrderingNotesPage() {
         )}
 
         {/* Add New Note Form */}
-        <div className="bg-white/10 backdrop-blur-xl rounded-xl shadow-lg border border-white/20 p-6 mb-8">
-          <h2 className="text-xl font-semibold text-gray-200 mb-6">Add New Ordering Note</h2>
+        {canWrite && (
+          <div className="bg-white/10 backdrop-blur-xl rounded-xl shadow-lg border border-white/20 p-6 mb-8">
+            <h2 className="text-xl font-semibold text-gray-200 mb-6">Add New Ordering Note</h2>
           
-          <form onSubmit={handleSubmit} className="space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {/* Shop Selection */}
-              <div>
-                <label htmlFor="shop_id" className="block text-sm font-medium text-gray-300 mb-2">
-                  Select Shop *
-                </label>
-                <select
-                  id="shop_id"
-                  name="shop_id"
-                  value={formData.shop_id}
-                  onChange={handleInputChange}
-                  required
-                  className="w-full px-4 py-3 bg-white/10 border border-white/20 rounded-lg text-gray-200 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent backdrop-blur-xl"
-                >
-                  <option value="" disabled className="bg-gray-800 text-gray-300">
-                    Choose a shop...
-                  </option>
-                  {shops.map((shop) => (
-                    <option key={shop.id} value={shop.id} className="bg-gray-800 text-gray-200">
-                      {shop.name}
+            <form onSubmit={handleSubmit} className="space-y-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {/* Shop Selection */}
+                <div>
+                  <label htmlFor="shop_id" className="block text-sm font-medium text-gray-300 mb-2">
+                    Select Shop *
+                  </label>
+                  <select
+                    id="shop_id"
+                    name="shop_id"
+                    value={formData.shop_id}
+                    onChange={handleInputChange}
+                    required
+                    className="w-full px-4 py-3 bg-white/10 border border-white/20 rounded-lg text-gray-200 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent backdrop-blur-xl"
+                  >
+                    <option value="" disabled className="bg-gray-800 text-gray-300">
+                      Choose a shop...
                     </option>
-                  ))}
-                </select>
+                    {shops.map((shop) => (
+                      <option key={shop.id} value={shop.id} className="bg-gray-800 text-gray-200">
+                        {shop.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Date Selection */}
+                <div>
+                  <label htmlFor="note_date" className="block text-sm font-medium text-gray-300 mb-2">
+                    Date *
+                  </label>
+                  <input
+                    type="date"
+                    id="note_date"
+                    name="note_date"
+                    value={formData.note_date}
+                    onChange={handleInputChange}
+                    required
+                    className="w-full px-4 py-3 bg-white/10 border border-white/20 rounded-lg text-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent backdrop-blur-xl [&::-webkit-calendar-picker-indicator]:filter [&::-webkit-calendar-picker-indicator]:invert"
+                  />
+                </div>
               </div>
 
-              {/* Date Selection */}
+              {/* Message Input */}
               <div>
-                <label htmlFor="note_date" className="block text-sm font-medium text-gray-300 mb-2">
-                  Date *
+                <label htmlFor="message" className="block text-sm font-medium text-gray-300 mb-2">
+                  Message *
                 </label>
-                <input
-                  type="date"
-                  id="note_date"
-                  name="note_date"
-                  value={formData.note_date}
+                <textarea
+                  id="message"
+                  name="message"
+                  value={formData.message}
                   onChange={handleInputChange}
                   required
-                  className="w-full px-4 py-3 bg-white/10 border border-white/20 rounded-lg text-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent backdrop-blur-xl [&::-webkit-calendar-picker-indicator]:filter [&::-webkit-calendar-picker-indicator]:invert"
+                  rows={4}
+                  placeholder="Enter your ordering note message here..."
+                  className="w-full px-4 py-3 bg-white/10 border border-white/20 rounded-lg text-gray-200 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent backdrop-blur-xl resize-none"
                 />
               </div>
-            </div>
 
-            {/* Message Input */}
-            <div>
-              <label htmlFor="message" className="block text-sm font-medium text-gray-300 mb-2">
-                Message *
-              </label>
-              <textarea
-                id="message"
-                name="message"
-                value={formData.message}
-                onChange={handleInputChange}
-                required
-                rows={4}
-                placeholder="Enter your ordering note message here..."
-                className="w-full px-4 py-3 bg-white/10 border border-white/20 rounded-lg text-gray-200 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent backdrop-blur-xl resize-none"
-              />
-            </div>
-
-            {/* Submit Button */}
-            <div className="flex justify-end">
-              <button
-                type="submit"
-                disabled={submitting}
-                className="bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 disabled:from-gray-600 disabled:to-gray-700 text-white font-semibold px-8 py-3 rounded-lg shadow-lg transition-all duration-200 flex items-center space-x-2"
-              >
-                {submitting ? (
-                  <>
-                    <svg className="animate-spin h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                    </svg>
-                    <span>Adding Note...</span>
-                  </>
-                ) : (
-                  <>
-                    <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-                    </svg>
-                    <span>Add Note</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </form>
-        </div>
+              {/* Submit Button */}
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 disabled:from-gray-600 disabled:to-gray-700 text-white font-semibold px-8 py-3 rounded-lg shadow-lg transition-all duration-200 flex items-center space-x-2"
+                >
+                  {submitting ? (
+                    <>
+                      <svg className="animate-spin h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                      </svg>
+                      <span>Adding Note...</span>
+                    </>
+                  ) : (
+                    <>
+                      <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+                      </svg>
+                      <span>Add Note</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
 
         {/* Recent Notes */}
         <div className="bg-white/10 backdrop-blur-xl rounded-xl shadow-lg border border-white/20 overflow-hidden">
@@ -415,39 +419,41 @@ export default function OrderingNotesPage() {
                         Created: {new Date(note.created_at).toLocaleString()}
                       </p>
                     </div>
-                    <div className="flex items-center space-x-2 ml-4 flex-shrink-0">
-                      {/* Mark as read/unread button */}
-                      <button
-                        onClick={() => markAsRead(note.id, note.is_read)}
-                        className={`p-2 rounded-lg transition-colors ${
-                          note.is_read
-                            ? 'text-yellow-400 hover:text-yellow-300 hover:bg-yellow-500/10'
-                            : 'text-green-400 hover:text-green-300 hover:bg-green-500/10'
-                        }`}
-                        title={note.is_read ? 'Mark as unread' : 'Mark as read'}
-                      >
-                        {note.is_read ? (
+                    {canWrite && (
+                      <div className="flex items-center space-x-2 ml-4 flex-shrink-0">
+                        {/* Mark as read/unread button */}
+                        <button
+                          onClick={() => markAsRead(note.id, note.is_read)}
+                          className={`p-2 rounded-lg transition-colors ${
+                            note.is_read
+                              ? 'text-yellow-400 hover:text-yellow-300 hover:bg-yellow-500/10'
+                              : 'text-green-400 hover:text-green-300 hover:bg-green-500/10'
+                          }`}
+                          title={note.is_read ? 'Mark as unread' : 'Mark as read'}
+                        >
+                          {note.is_read ? (
+                            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                            </svg>
+                          ) : (
+                            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                          )}
+                        </button>
+                        {/* Delete button */}
+                        <button
+                          onClick={() => deleteNote(note.id)}
+                          className="text-red-400 hover:text-red-300 p-2 rounded-lg hover:bg-red-500/10 transition-colors"
+                          title="Delete note"
+                        >
                           <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                           </svg>
-                        ) : (
-                          <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                          </svg>
-                        )}
-                      </button>
-                      {/* Delete button */}
-                      <button
-                        onClick={() => deleteNote(note.id)}
-                        className="text-red-400 hover:text-red-300 p-2 rounded-lg hover:bg-red-500/10 transition-colors"
-                        title="Delete note"
-                      >
-                        <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                        </svg>
-                      </button>
-                    </div>
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
               ))

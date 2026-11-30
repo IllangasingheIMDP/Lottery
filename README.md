@@ -9,25 +9,25 @@ technologies: [
   'Next.js', 
   'React', 
   'JavaScript', 
-  'MySQL', 
-  'JWT Authentication', 
+  'PostgreSQL',
+  'PostgreSQL-backed Sessions',
   'Tailwind CSS',
   'Node.js',
   'REST APIs',
-  'Bcrypt',
+  'Argon2id and Bcrypt',
   'Nodemailer'
 ]
 ```
 
 ## 🎯 Project Highlights
 
-- **Multi-tenant Architecture:** Supports multiple shops under single user account
+- **Shared workspace:** Database-provisioned operators can be given read-only or read-and-write access to the lottery workspace.
 - **Real-time Analytics:** Live dashboard with financial summaries and unbalanced record alerts
 - **Data Integrity:** Automatic balance validation and error detection
 - **User Experience:** Intuitive dashboard with quick access navigation
 - **Scalability:** Built with Next.js for easy deployment and scaling
 
-A robust web application built with **Next.js** and **MySQL** to manage lottery operations. This system lets you track shops, record daily lottery transactions, manage orders for the next three days, and handle user authentication—all wrapped in a user-friendly, secure, and responsive interface.
+A robust web application built with **Next.js** and **PostgreSQL** to manage lottery operations. This system lets you track shops, record daily lottery transactions, manage orders for the next three days, and handle user authentication—all wrapped in a user-friendly, secure, and responsive interface.
 
 ---
 
@@ -37,9 +37,9 @@ The **Lottery Management System** is your go-to tool for streamlining lottery-re
 
 ### Key Features
 - **🔐 Authentication System**
-  - Secure JWT-based login with email password reset functionality
-  - HTTP-only cookies for enhanced session security
-  - Bcrypt password hashing for secure credential storage
+  - Email and password login for accounts provisioned by a database administrator
+  - PostgreSQL-backed sessions with HTTP-only cookies and automatic renewal
+  - Email password recovery with expiring, single-use links
 
 - **🏪 Shop Management**
   - Add, edit, and manage multiple lottery shops with contact details
@@ -70,7 +70,7 @@ The **Lottery Management System** is your go-to tool for streamlining lottery-re
   - Separate analytics and order management
 
 - **📱 Database Integration**
-  - MySQL-powered with optimized database schema
+  - PostgreSQL-powered with optimized database schema
   - Connection pooling for reliable performance
   - API routes to fetch and update data smoothly
   - Automated backup and data integrity checks
@@ -83,8 +83,8 @@ The **Lottery Management System** is your go-to tool for streamlining lottery-re
   - Real-time dashboard with personalized greetings
 
 - **🔒 Security**
-  - JWT tokens for authentication with HTTP-only cookies
-  - Bcrypt password hashing for secure credential storage
+  - Read and write permissions checked against the current account on every business API request
+  - Argon2id for new passwords, with existing bcrypt passwords supported at sign-in
   - Environment-based configuration for sensitive data protection
   - SSL certificate integration for secure connections
 
@@ -99,18 +99,18 @@ The **Lottery Management System** is your go-to tool for streamlining lottery-re
 ### **Backend Infrastructure**
 - **Next.js API routes** with serverless architecture
 - **RESTful API design** for clean data operations
-- **Middleware integration** for authentication and validation
+- **Server-side checks** on protected pages and API routes
 - **Error handling** with comprehensive logging
 
 ### **Database Design**
-- **MySQL** with optimized schema design
+- **PostgreSQL** with optimized schema design
 - **Connection pooling** for reliable data storage and performance
 - **Relational data modeling** with proper foreign key constraints
 - **Data validation** at both client and server levels
 
 ### **Security Implementation**
-- **JWT tokens** with HTTP-only cookies for enhanced security
-- **Bcrypt password hashing** for secure credential storage
+- **PostgreSQL-backed session tokens** with HTTP-only cookies, background rotation, and server-side revocation
+- **Argon2id password hashing** with support for legacy bcrypt hashes
 - **Environment-based configuration** for sensitive data
 - **SSL certificate integration** for secure connections
 
@@ -143,89 +143,45 @@ This system digitizes traditional lottery business operations, reducing manual e
 
 ## 🚀 Getting Started
 
-### Prerequisites
-You’ll need these installed:
-- **Node.js** (v16 or higher)
-- **MySQL** (v5.7 or higher)
-- **Git** (to clone the repo)
+### Run locally against Supabase
 
-### Installation
-1. **Clone the Repository**:
-   ```bash
-   git clone https://github.com/your-username/lottery-management-system.git
-   cd lottery
-   ```
+1. Install Node.js 20.9 or later. Open the `lottery/` application directory and run `npm ci`.
+2. Import the snapshot if your Supabase project is empty. Then run the PostgreSQL [auth migration](lottery/sql/supabase/auth.sql) once in the project's SQL Editor. It adds the auth tables and grants the existing owner read and write access while preserving the password hash.
+3. Create `lottery/.env.local` using [the example](lottery/.env.example). Set `DATABASE_URL` to your Session pooler URL from Supabase Connect. Replace the password placeholder with the URL-encoded password and remove the brackets. Set `DATABASE_CA_FILE` to the path to the Supabase root certificate, relative to the app directory or as an absolute path. [Supabase SSL guide](https://supabase.com/docs/guides/database/psql)
+4. Set `APP_ORIGIN=http://localhost:3000`, run `npm run dev`, and open exactly that origin. Sign in using your existing password. Local tests against Supabase will use that project's data.
 
-2. **Install Dependencies**:
-   ```bash
-   npm install
-   npm run dev
-   ```
-   
+### Deploy with Supabase
 
-3. **Set Up the Database**:
-   - Create a MySQL database called `lottery_db`.
-   - Run this SQL to set up the tables:
-     ```sql
-     CREATE TABLE users (
-         id INT AUTO_INCREMENT PRIMARY KEY,
-         gmail VARCHAR(255) UNIQUE NOT NULL,
-         password VARCHAR(255) NOT NULL,
-         name VARCHAR(100)
-     );
+- Set `DATABASE_URL` to a Supabase PostgreSQL connection URL. The Session pooler on port `5432` works for local development and long-lived servers. For a serverless deployment, copy the Transaction pooler URL from Connect. The app uses unnamed parameterized queries and qualifies tables with `lottery.`, so it works with either pooler mode. [Supabase pooler guidance](https://supabase.com/docs/guides/database/connecting-to-postgres)
+- Set `DATABASE_CA` to the full PEM contents of your Supabase root certificate. The app verifies the remote certificate and hostname. `DATABASE_CA_FILE` can be used where the host has the certificate file available.
+- Set `APP_ORIGIN` to the exact live HTTPS origin. Keep `EMAIL_USER` and `EMAIL_PASS` configured to enable Gmail password recovery. Redis is optional. Set `REDIS_URL` or retain your existing `REDIS_HOST` settings if you use a cache. Set `AUTH_CLIENT_IP_HEADER` only when your trusted proxy overwrites it with one IP address.
+- Verify the owner can sign in, view records, and save a test change before routing users to the deployment. Reconcile any changes made on Aiven after the imported snapshot before switching production traffic.
 
-     CREATE TABLE shops (
-         id INT AUTO_INCREMENT PRIMARY KEY,
-         name VARCHAR(100) NOT NULL,
-         contact_number VARCHAR(20),
-         address TEXT
-     );
+### Database-managed accounts and sessions
 
-     CREATE TABLE lottery_types (
-         id INT AUTO_INCREMENT PRIMARY KEY,
-         name VARCHAR(100) NOT NULL,
-         category ENUM('NLB', 'DLB') NOT NULL
-     );
+- Use [`manage_accounts.sql`](lottery/sql/supabase/manage_accounts.sql) to create accounts, change permissions, disable accounts, or set passwords. Use `read` for viewing data and `read_write` for viewing and modifying it. Both permissions apply to the shared workspace. New accounts must have a verified email address for recovery.
+- From the `lottery` directory, run `node scripts/hash-password.mjs` and enter a password at the hidden prompt. Copy the resulting Argon2id hash into the admin SQL. Existing bcrypt passwords still work.
+- Users sign in once after the upgrade to establish a new session. The session lasts 180 days from its last renewal. While the app is visible, it checks for renewal in the background and rotates the session token once a day. Logout, password reset, and account disablement revoke access server-side.
+- Run [`auth_cleanup.sql`](lottery/sql/supabase/auth_cleanup.sql) periodically, such as daily, to remove expired auth data.
 
-     CREATE TABLE orders (
-         id INT AUTO_INCREMENT PRIMARY KEY,
-         shop_id INT NOT NULL,
-         lottery_type_id INT NOT NULL,
-         quantity INT DEFAULT 0,
-         FOREIGN KEY (shop_id) REFERENCES shops(id),
-         FOREIGN KEY (lottery_type_id) REFERENCES lottery_types(id),
-         UNIQUE KEY unique_order (shop_id, lottery_type_id)
-     );
+### Moving an Aiven MySQL dump to Supabase
 
-     CREATE TABLE daily_records (
-         id INT AUTO_INCREMENT PRIMARY KEY,
-         shop_id INT NOT NULL,
-         date DATE NOT NULL,
-         price_per_lottery DECIMAL(10,2) NOT NULL,
-         lottery_quantity INT NOT NULL,
-         total_worth DECIMAL(10,2),
-         cash_given DECIMAL(10,2),
-         tickets_returned INT,
-         special_notes TEXT,
-         FOREIGN KEY (shop_id) REFERENCES shops(id)
-     );
-     ```
+The dump converter creates a PostgreSQL import for the current Lottery schema. Run it from the repository root with a fresh output filename.
 
-4. **Configure Environment Variables**:
-   - Create a `.env.local` file in the root directory:
-     ```env
-     DB_HOST=localhost
-     DB_USER=your_username
-     DB_PASS=your_password
-     DB_NAME=lottery_db
-     JWT_SECRET=your_jwt_secret
-     ```
+```powershell
+node lottery/scripts/convert-mysql-dump.mjs .\dump-defaultdb-202611302129.sql .\.migration-local\defaultdb-postgres.sql
+```
 
-5. **Run the Application**:
-   ```bash
-   npm run dev
-   ```
-   - Open it at `http://localhost:3000`.
+Keep the source dump and the generated SQL private. Both contain account hashes and business records. The import creates a new `lottery` schema in one transaction and verifies the row count of each table before committing. Keep `lottery` out of the Supabase Data API's exposed schemas. [Supabase guide to custom schemas](https://supabase.com/docs/guides/api/using-custom-schemas)
+
+In the Supabase dashboard, open **Connect → Session pooler** and copy the host and username. Download the database root certificate from **Database Settings**. The import command prompts for the project database password without displaying it. [Supabase connection and SSL guide](https://supabase.com/docs/guides/database/psql)
+
+```powershell
+npm install --prefix .migration-local --no-save --package-lock=false pg
+node lottery/scripts/import-supabase.mjs .\.migration-local\defaultdb-postgres.sql 'YOUR_POOLER_HOST' 'postgres.YOUR_PROJECT_REF' 'C:/path/to/prod-supabase.cer'
+```
+
+After the import, select the `lottery` schema in Supabase Table Editor. Use a fresh Aiven dump for the final data transfer if the source has received writes since the export. Apply the PostgreSQL [auth setup](lottery/sql/supabase/auth.sql) once after importing the final snapshot.
 
 ---
 
@@ -259,8 +215,8 @@ You’ll need these installed:
 ## 🛠️ Tech Stack
 - **Frontend**: Next.js 15, React 19, Tailwind CSS
 - **Backend**: Next.js API Routes, Node.js
-- **Database**: MySQL with connection pooling
-- **Authentication**: JWT, HTTP-only Cookies, Bcrypt
+- **Database**: PostgreSQL with connection pooling
+- **Authentication**: PostgreSQL-backed sessions, HTTP-only cookies, Argon2id, and legacy bcrypt
 - **Additional**: Nodemailer, React Icons, ESLint
 
 ## 🚀 Deployment & Performance
@@ -294,6 +250,6 @@ Got questions? Hit me up:
 
 ![Next.js](https://img.shields.io/badge/Next.js-000000?style=for-the-badge&logo=next.js&logoColor=white)
 ![React](https://img.shields.io/badge/React-61DAFB?style=for-the-badge&logo=react&logoColor=black)
-![MySQL](https://img.shields.io/badge/MySQL-4479A1?style=for-the-badge&logo=mysql&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)
 
 ⭐ **Give this repo a star** if it’s useful to you! ⭐

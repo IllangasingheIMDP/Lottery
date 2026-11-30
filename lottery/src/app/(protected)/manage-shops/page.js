@@ -1,8 +1,10 @@
 'use client';
+import { useCanWrite } from '@/components/session-provider';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Header from '@/components/navbar';
 export default function ManageShops() {
+  const canWrite = useCanWrite();
   const [shops, setShops] = useState([]);
   const [name, setName] = useState('');
   const [contact, setContact] = useState('');
@@ -198,68 +200,70 @@ export default function ManageShops() {
 
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-8">
         {/* Add shop form */}
-        <div className="lg:col-span-2">
-          <div className="bg-white shadow-md rounded-lg p-6">
-            <h2 className="text-xl font-semibold mb-4 text-gray-800">Add New Shop</h2>
-            <form onSubmit={handleAddShop} className="space-y-4">
-              <div>
-                <label htmlFor="name" className="block text-sm font-medium text-gray-700 mb-1">
-                  Shop Name
-                </label>
-                <input
-                  id="name"
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Shop name"
-                  className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  required
-                />
-              </div>
+        {canWrite && (
+          <div className="lg:col-span-2">
+            <div className="bg-white shadow-md rounded-lg p-6">
+              <h2 className="text-xl font-semibold mb-4 text-gray-800">Add New Shop</h2>
+              <form onSubmit={handleAddShop} className="space-y-4">
+                <div>
+                  <label htmlFor="name" className="block text-sm font-medium text-gray-700 mb-1">
+                    Shop Name
+                  </label>
+                  <input
+                    id="name"
+                    type="text"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Shop name"
+                    className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    required
+                  />
+                </div>
               
-              <div>
-                <label htmlFor="contact" className="block text-sm font-medium text-gray-700 mb-1">
-                  Contact Number
-                </label>
-                <input
-                  id="contact"
-                  type="text"
-                  value={contact}
-                  onChange={(e) => setContact(e.target.value)}
-                  placeholder="Contact number"
-                  className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  required
-                />
-              </div>
+                <div>
+                  <label htmlFor="contact" className="block text-sm font-medium text-gray-700 mb-1">
+                    Contact Number
+                  </label>
+                  <input
+                    id="contact"
+                    type="text"
+                    value={contact}
+                    onChange={(e) => setContact(e.target.value)}
+                    placeholder="Contact number"
+                    className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    required
+                  />
+                </div>
               
-              <div>
-                <label htmlFor="address" className="block text-sm font-medium text-gray-700 mb-1">
-                  Address
-                </label>
-                <textarea
-                  id="address"
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  placeholder="Shop address"
-                  rows="3"
-                  className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                />
-              </div>
+                <div>
+                  <label htmlFor="address" className="block text-sm font-medium text-gray-700 mb-1">
+                    Address
+                  </label>
+                  <textarea
+                    id="address"
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    placeholder="Shop address"
+                    rows="3"
+                    className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  />
+                </div>
               
-              <div className="pt-2">
-                <button
-                  type="submit"
-                  className="w-full px-4 py-2 bg-blue-600 text-white font-medium rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-colors"
-                >
-                  Add Shop
-                </button>
-              </div>
-            </form>
+                <div className="pt-2">
+                  <button
+                    type="submit"
+                    className="w-full px-4 py-2 bg-blue-600 text-white font-medium rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-colors"
+                  >
+                    Add Shop
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
-        </div>
-        
+        )}
+
         {/* Shop list */}
-        <div className="lg:col-span-3">
+        <div className={canWrite ? 'lg:col-span-3' : 'lg:col-span-5'}>
           <div className="bg-white shadow-md rounded-lg overflow-hidden">
             <div className="px-6 py-4 border-b border-gray-200">
               <div className="flex justify-between items-center">
@@ -301,7 +305,7 @@ export default function ManageShops() {
                   <div key={shop.id} className={`p-4 hover:bg-gray-50 transition-colors ${!shop.active ? 'opacity-75' : ''}`}>
                     <div className="flex justify-between">
                       <div className="flex-1 mr-4">
-                        {editingShopId === shop.id ? (
+                        {canWrite && editingShopId === shop.id ? (
                           <div className="space-y-2">
                             <div className="flex items-center gap-2">
                               <input
@@ -387,48 +391,50 @@ export default function ManageShops() {
                           </div>
                         )}
                       </div>
-                      <div className="flex items-start gap-2">
-                        {editingShopId === shop.id ? null : (
-                          <button
-                            onClick={() => handleEditClick(shop)}
-                            className="transition-colors hover:cursor-pointer flex items-center gap-1 px-2 py-1 rounded-md text-blue-600 hover:text-blue-800 hover:bg-blue-50"
-                            title="Edit shop"
-                          >
-                            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
-                              <path d="M17.414 2.586a2 2 0 00-2.828 0L7 10.172V13h2.828l7.586-7.586a2 2 0 000-2.828z" />
-                              <path fillRule="evenodd" d="M2 6a2 2 0 012-2h6a1 1 0 110 2H4v10h10v-6a1 1 0 112 0v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" clipRule="evenodd" />
-                            </svg>
-                            <span className="text-sm font-medium">Edit</span>
-                          </button>
-                        )}
-                        {editingShopId === shop.id ? null : (
-                          <button
-                            onClick={() => handleToggleShopStatus(shop.id, shop.active)}
-                            className={`transition-colors hover:cursor-pointer flex items-center gap-1 px-2 py-1 rounded-md ${
-                              shop.active
-                                ? 'text-red-600 hover:text-red-800 hover:bg-red-50'
-                                : 'text-green-600 hover:text-green-800 hover:bg-green-50'
-                            }`}
-                            title={shop.active ? "Deactivate shop" : "Activate shop"}
-                          >
-                            {shop.active ? (
-                              <>
-                                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
-                                  <path d="M13.477 14.89A6 6 0 015.11 6.524l8.367 8.368zm1.414-1.414L6.524 5.11a6 6 0 018.367 8.367zM18 10a8 8 0 11-16 0 8 8 0 0116 0z" />
-                                </svg>
-                                <span className="text-sm font-medium">Deactivate</span>
-                              </>
-                            ) : (
-                              <>
-                                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
-                                  <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
-                                </svg>
-                                <span className="text-sm font-medium">Activate</span>
-                              </>
-                            )}
-                          </button>
-                        )}
-                      </div>
+                      {canWrite && (
+                        <div className="flex items-start gap-2">
+                          {editingShopId === shop.id ? null : (
+                            <button
+                              onClick={() => handleEditClick(shop)}
+                              className="transition-colors hover:cursor-pointer flex items-center gap-1 px-2 py-1 rounded-md text-blue-600 hover:text-blue-800 hover:bg-blue-50"
+                              title="Edit shop"
+                            >
+                              <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                                <path d="M17.414 2.586a2 2 0 00-2.828 0L7 10.172V13h2.828l7.586-7.586a2 2 0 000-2.828z" />
+                                <path fillRule="evenodd" d="M2 6a2 2 0 012-2h6a1 1 0 110 2H4v10h10v-6a1 1 0 112 0v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" clipRule="evenodd" />
+                              </svg>
+                              <span className="text-sm font-medium">Edit</span>
+                            </button>
+                          )}
+                          {editingShopId === shop.id ? null : (
+                            <button
+                              onClick={() => handleToggleShopStatus(shop.id, shop.active)}
+                              className={`transition-colors hover:cursor-pointer flex items-center gap-1 px-2 py-1 rounded-md ${
+                                shop.active
+                                  ? 'text-red-600 hover:text-red-800 hover:bg-red-50'
+                                  : 'text-green-600 hover:text-green-800 hover:bg-green-50'
+                              }`}
+                              title={shop.active ? "Deactivate shop" : "Activate shop"}
+                            >
+                              {shop.active ? (
+                                <>
+                                  <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                                    <path d="M13.477 14.89A6 6 0 015.11 6.524l8.367 8.368zm1.414-1.414L6.524 5.11a6 6 0 018.367 8.367zM18 10a8 8 0 11-16 0 8 8 0 0116 0z" />
+                                  </svg>
+                                  <span className="text-sm font-medium">Deactivate</span>
+                                </>
+                              ) : (
+                                <>
+                                  <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                                    <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                                  </svg>
+                                  <span className="text-sm font-medium">Activate</span>
+                                </>
+                              )}
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))}

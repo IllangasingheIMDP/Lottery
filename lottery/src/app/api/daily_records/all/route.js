@@ -1,10 +1,10 @@
 // src/app/api/auth/login/route.js
-import { authenticate } from '@/lib/auth';
-import db from '@/lib/db'; // this is your mysql2/promise pool
+import { requireAccess } from '@/lib/auth';
+import db from '@/lib/db';
 
 export async function GET(req) {
   // 1) auth guard
-  const auth = authenticate(req,['samarakoonkumara@gmail.com']);
+  const auth = await requireAccess(req);
   if (auth.error) {
     return new Response(
       JSON.stringify({ error: auth.error }),
@@ -16,8 +16,7 @@ export async function GET(req) {
   const date = searchParams.get('date');
   try {
     //console.log(date);
-    // db.query() returns [rows, fields]
-    const [records] = await db.query('SELECT * FROM daily_records WHERE date = ?', [date]);
+    const { rows: records } = await db.query('SELECT * FROM lottery.daily_records WHERE date = $1', [date]);
     return new Response(JSON.stringify(records), { status: 200 });
   } catch (error) {
     console.error('GET /api/daily_records error:', error);

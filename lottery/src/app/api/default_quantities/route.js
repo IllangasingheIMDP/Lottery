@@ -1,10 +1,10 @@
 import db from '@/lib/db';
-import { authenticate } from '@/lib/auth';
+import { requireAccess } from '@/lib/auth';
 import redis from '@/lib/redis';
 
 export async function GET(req) {
     
-    const auth = authenticate(req,['samarakoonkumara@gmail.com']);
+    const auth = await requireAccess(req);
     if (auth.error) {
       return new Response(
         JSON.stringify({ error: auth.error }),
@@ -23,9 +23,9 @@ export async function GET(req) {
             });
         }
 
-        const [rows] = await db.query(`
-            SELECT lottery_type_id, SUM(quantity) as default_quantity
-            FROM orders
+        const { rows } = await db.query(`
+            SELECT lottery_type_id, SUM(quantity)::numeric AS default_quantity
+            FROM lottery.orders
             GROUP BY lottery_type_id
         `);
         const defaultQuantities = {};

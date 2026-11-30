@@ -1,4 +1,5 @@
 'use client';
+import { useCanWrite } from '@/components/session-provider';
 import { useState, useEffect,useRef } from 'react';
 import Header from '@/components/navbar';
 import html2canvas from 'html2canvas-pro'; // Added html2canvas
@@ -22,7 +23,9 @@ function formatLocalDate(date) {
 }
 
 export default function Orders() {
-    const [isEditing, setIsEditing] = useState(false);
+    const canWrite = useCanWrite();
+    const [editing, setIsEditing] = useState(false);
+    const isEditing = canWrite && editing;
     const [lotteryTypes, setLotteryTypes] = useState([]);
     const [defaultQuantities, setDefaultQuantities] = useState({});
     const [dailyOrders, setDailyOrders] = useState({});
@@ -462,7 +465,7 @@ export default function Orders() {
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
                                 </svg>
                             </button>
-                        {!isEditing ? (
+                        {canWrite && (!isEditing ? (
                             <button 
                                 onClick={handleEdit} 
                                 className="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded transition-colors"
@@ -484,7 +487,7 @@ export default function Orders() {
                                     Cancel
                                 </button>
                             </div>
-                        )}
+                        ))}
                     </div>
                 </div>
                 
@@ -529,15 +532,17 @@ export default function Orders() {
                                                             Created: {new Date(note.created_at).toLocaleDateString()}
                                                         </p>
                                                     </div>
-                                                    <button
-                                                        onClick={() => markNoteAsRead(note.id)}
-                                                        className="flex-shrink-0 bg-green-500 hover:bg-green-600 text-white px-3 py-1 rounded text-sm font-medium transition-colors duration-200 flex items-center space-x-1 self-start sm:self-center"
-                                                    >
-                                                        <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                                                        </svg>
-                                                        <span>Confirm</span>
-                                                    </button>
+                                                    {canWrite && (
+                                                      <button
+                                                          onClick={() => markNoteAsRead(note.id)}
+                                                          className="flex-shrink-0 bg-green-500 hover:bg-green-600 text-white px-3 py-1 rounded text-sm font-medium transition-colors duration-200 flex items-center space-x-1 self-start sm:self-center"
+                                                      >
+                                                          <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                                                          </svg>
+                                                          <span>Confirm</span>
+                                                      </button>
+                                                    )}
                                                 </div>
                                             </div>
                                         ))}

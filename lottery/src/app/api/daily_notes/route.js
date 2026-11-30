@@ -1,9 +1,9 @@
 import db from '@/lib/db';
-import { authenticate } from '@/lib/auth';
+import { requireAccess } from '@/lib/auth';
 
 // GET - Retrieve note for a specific date
 export async function GET(req) {
-    const auth = authenticate(req, ['samarakoonkumara@gmail.com']);
+    const auth = await requireAccess(req);
     if (auth.error) {
         return new Response(
             JSON.stringify({ error: auth.error }),
@@ -15,10 +15,10 @@ export async function GET(req) {
     const date = searchParams.get('date');
 
     try {
-        const [rows] = await db.query(`
-            SELECT DATE_FORMAT(date, '%Y-%m-%d') as date, note
-            FROM daily_notes
-            WHERE date = ?
+        const { rows } = await db.query(`
+            SELECT TO_CHAR(date, 'YYYY-MM-DD') as date, note
+            FROM lottery.daily_notes
+            WHERE date = $1
         `, [date]);
 
         if (rows.length === 0) {
@@ -33,7 +33,7 @@ export async function GET(req) {
 
 // POST - Create or update a note for a specific date
 export async function POST(req) {
-    const auth = authenticate(req, ['samarakoonkumara@gmail.com']);
+    const auth = await requireAccess(req);
     if (auth.error) {
         return new Response(
             JSON.stringify({ error: auth.error }),
@@ -45,20 +45,20 @@ export async function POST(req) {
     let conn;
 
     try {
-        conn = await db.getConnection();
-        await conn.beginTransaction();
+        conn = await db.connect();
+        await conn.query('BEGIN');
 
         const query = `
-            INSERT INTO daily_notes (date, note)
-            VALUES (?, ?)
-            ON DUPLICATE KEY UPDATE note = VALUES(note)
+            INSERT INTO lottery.daily_notes (date, note)
+            VALUES ($1, $2)
+            ON CONFLICT (date) DO UPDATE SET note = EXCLUDED.note
         `;
 
         await conn.query(query, [date, note]);
-        await conn.commit();
+        await conn.query('COMMIT');
         return new Response(JSON.stringify({ message: 'Note updated successfully' }), { status: 200 });
     } catch (error) {
-        if (conn) await conn.rollback();
+        if (conn) await conn.query('ROLLBACK');
         console.error('Error saving note:', error);
         return new Response(JSON.stringify({ error: 'Server error' }), { status: 500 });
     } finally {
@@ -68,7 +68,7 @@ export async function POST(req) {
 
 // PUT - Update a specific note (same as POST in this case)
 export async function PUT(req) {
-    const auth = authenticate(req, ['samarakoonkumara@gmail.com']);
+    const auth = await requireAccess(req);
     if (auth.error) {
         return new Response(
             JSON.stringify({ error: auth.error }),
@@ -80,20 +80,20 @@ export async function PUT(req) {
     let conn;
 
     try {
-        conn = await db.getConnection();
-        await conn.beginTransaction();
+        conn = await db.connect();
+        await conn.query('BEGIN');
 
         const query = `
-            UPDATE daily_notes
-            SET note = ?
-            WHERE date = ?
+            UPDATE lottery.daily_notes
+            SET note = $1
+            WHERE date = $2
         `;
 
         await conn.query(query, [note, date]);
-        await conn.commit();
+        await conn.query('COMMIT');
         return new Response(JSON.stringify({ message: 'Note updated successfully' }), { status: 200 });
     } catch (error) {
-        if (conn) await conn.rollback();
+        if (conn) await conn.query('ROLLBACK');
         console.error('Error updating note:', error);
         return new Response(JSON.stringify({ error: 'Server error' }), { status: 500 });
     } finally {
@@ -103,7 +103,7 @@ export async function PUT(req) {
 
 // DELETE - Delete a specific note
 export async function DELETE(req) {
-    const auth = authenticate(req, ['samarakoonkumara@gmail.com']);
+    const auth = await requireAccess(req);
     if (auth.error) {
         return new Response(
             JSON.stringify({ error: auth.error }),
@@ -116,19 +116,19 @@ export async function DELETE(req) {
     let conn;
 
     try {
-        conn = await db.getConnection();
-        await conn.beginTransaction();
+        conn = await db.connect();
+        await conn.query('BEGIN');
 
         const query = `
-            DELETE FROM daily_notes
-            WHERE date = ?
+            DELETE FROM lottery.daily_notes
+            WHERE date = $1
         `;
 
         await conn.query(query, [date]);
-        await conn.commit();
+        await conn.query('COMMIT');
         return new Response(JSON.stringify({ message: 'Note deleted successfully' }), { status: 200 });
     } catch (error) {
-        if (conn) await conn.rollback();
+        if (conn) await conn.query('ROLLBACK');
         console.error('Error deleting note:', error);
         return new Response(JSON.stringify({ error: 'Server error' }), { status: 500 });
     } finally {

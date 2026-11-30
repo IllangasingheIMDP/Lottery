@@ -1,7 +1,7 @@
 import db from '@/lib/db';
-import { authenticate } from '@/lib/auth';
+import { requireAccess } from '@/lib/auth';
 
-// GET - Public: list notes, with optional filters
+// GET - List notes, with optional filters
 // Query params supported:
 // - id: number (fetch single by id)
 // - shop_id: number
@@ -9,6 +9,10 @@ import { authenticate } from '@/lib/auth';
 // - from, to: YYYY-MM-DD (date range)
 // - limit: number (defaults 200)
 export async function GET(req) {
+	const auth = await requireAccess(req);
+	if (auth.error) {
+		return new Response(JSON.stringify({ error: auth.error }), { status: auth.status });
+	}
 	try {
 		const { searchParams } = new URL(req.url);
 		const id = searchParams.get('id');
@@ -22,44 +26,38 @@ export async function GET(req) {
 		const params = [];
 
 		if (id) {
-			where.push('id = ?');
-			params.push(id);
+			where.push(`id = $${params.push(id)}`);
 		}
 		if (shopId) {
-			where.push('shop_id = ?');
-			params.push(shopId);
+			where.push(`shop_id = $${params.push(shopId)}`);
 		}
 		if (date) {
-			where.push('note_date = ?');
-			params.push(date);
+			where.push(`note_date = $${params.push(date)}`);
 		}
-		if (from && to) {
-			where.push('note_date BETWEEN ? AND ?');
-			params.push(from, to);
-		} else if (from) {
-			where.push('note_date >= ?');
-			params.push(from);
-		} else if (to) {
-			where.push('note_date <= ?');
-			params.push(to);
+		if (from) {
+			where.push(`note_date >= $${params.push(from)}`);
 		}
+		if (to) {
+			where.push(`note_date <= $${params.push(to)}`);
+		}
+		params.push(Number.isFinite(limit) ? Math.max(0, limit) : 200);
 
 		const sql = `
 			SELECT 
 				id,
 				shop_id,
-				DATE_FORMAT(note_date, '%Y-%m-%d') AS note_date,
+				TO_CHAR(note_date, 'YYYY-MM-DD') AS note_date,
 				message,
 				is_read,
 				created_at,
 				updated_at
-			FROM ordering_notes
+			FROM lottery.ordering_notes
 			${where.length ? 'WHERE ' + where.join(' AND ') : ''}
 			ORDER BY note_date DESC, id DESC
-			LIMIT ${Number.isFinite(limit) ? limit : 200}
+			LIMIT $${params.length}
 		`;
 
-		const [rows] = await db.query(sql, params);
+		const { rows } = await db.query(sql, params);
 		return new Response(JSON.stringify(rows), { status: 200 });
 	} catch (error) {
 		console.error('GET /api/ordering_notes error:', error);
@@ -69,8 +67,7 @@ export async function GET(req) {
 
 // POST - Create a new note (editor only)
 export async function POST(req) {
-	// Assumption: editor gmail is 'samarakoonkumara@gmail.com'. Adjust if different.
-	const auth = authenticate(req, ['samarakoonkumara@gmail.com']);
+	const auth = await requireAccess(req);
 	if (auth.error) {
 		return new Response(JSON.stringify({ error: auth.error }), { status: auth.status });
 	}
@@ -86,14 +83,14 @@ export async function POST(req) {
 		}
 
 		const sql = `
-			INSERT INTO ordering_notes (shop_id, note_date, message)
-			VALUES (?, ?, ?)
+			INSERT INTO lottery.ordering_notes (shop_id, note_date, message)
+			VALUES ($1, $2, $3)
 		`;
 		await db.query(sql, [shop_id, note_date, message]);
 		return new Response(JSON.stringify({ message: 'Note created successfully' }), { status: 201 });
 	} catch (error) {
 		// Handle duplicate (unique shop_id+note_date)
-		if (error && error.code === 'ER_DUP_ENTRY') {
+		if (error && error.code === '23505') {
 			return new Response(
 				JSON.stringify({ error: 'A note for this shop and date already exists' }),
 				{ status: 409 }
@@ -106,7 +103,7 @@ export async function POST(req) {
 
 // PUT - Update an existing note (by id or by composite key) (editor only)
 export async function PUT(req) {
-	const auth = authenticate(req, ['samarakoonkumara@gmail.com']);
+	const auth = await requireAccess(req);
 	if (auth.error) {
 		return new Response(JSON.stringify({ error: auth.error }), { status: auth.status });
 	}
@@ -119,10 +116,10 @@ export async function PUT(req) {
 
 		let sql, params;
 		if (id) {
-			sql = 'UPDATE ordering_notes SET shop_id = COALESCE(?, shop_id), note_date = COALESCE(?, note_date), message = ? WHERE id = ?';
+			sql = 'UPDATE lottery.ordering_notes SET shop_id = COALESCE($1, shop_id), note_date = COALESCE($2, note_date), message = $3 WHERE id = $4';
 			params = [shop_id ?? null, note_date ?? null, message, id];
 		} else if (shop_id && note_date) {
-			sql = 'UPDATE ordering_notes SET message = ? WHERE shop_id = ? AND note_date = ?';
+			sql = 'UPDATE lottery.ordering_notes SET message = $1 WHERE shop_id = $2 AND note_date = $3';
 			params = [message, shop_id, note_date];
 		} else {
 			return new Response(
@@ -131,14 +128,14 @@ export async function PUT(req) {
 			);
 		}
 
-		const [result] = await db.query(sql, params);
-		if (result.affectedRows === 0) {
+		const result = await db.query(sql, params);
+		if (result.rowCount === 0) {
 			return new Response(JSON.stringify({ error: 'Note not found' }), { status: 404 });
 		}
 		return new Response(JSON.stringify({ message: 'Note updated successfully' }), { status: 200 });
 	} catch (error) {
 		// Handle unique key conflict when changing shop_id/note_date
-		if (error && error.code === 'ER_DUP_ENTRY') {
+		if (error && error.code === '23505') {
 			return new Response(
 				JSON.stringify({ error: 'Another note already exists for this shop and date' }),
 				{ status: 409 }
@@ -151,7 +148,7 @@ export async function PUT(req) {
 
 // DELETE - Remove a note (by id or by composite key) (editor only)
 export async function DELETE(req) {
-	const auth = authenticate(req, ['samarakoonkumara@gmail.com']);
+	const auth = await requireAccess(req);
 	if (auth.error) {
 		return new Response(JSON.stringify({ error: auth.error }), { status: auth.status });
 	}
@@ -164,10 +161,10 @@ export async function DELETE(req) {
 
 		let sql, params;
 		if (id) {
-			sql = 'DELETE FROM ordering_notes WHERE id = ?';
+			sql = 'DELETE FROM lottery.ordering_notes WHERE id = $1';
 			params = [id];
 		} else if (shopId && date) {
-			sql = 'DELETE FROM ordering_notes WHERE shop_id = ? AND note_date = ?';
+			sql = 'DELETE FROM lottery.ordering_notes WHERE shop_id = $1 AND note_date = $2';
 			params = [shopId, date];
 		} else {
 			return new Response(
@@ -176,8 +173,8 @@ export async function DELETE(req) {
 			);
 		}
 
-		const [result] = await db.query(sql, params);
-		if (result.affectedRows === 0) {
+		const result = await db.query(sql, params);
+		if (result.rowCount === 0) {
 			return new Response(JSON.stringify({ error: 'Note not found' }), { status: 404 });
 		}
 		return new Response(JSON.stringify({ message: 'Note deleted successfully' }), { status: 200 });
@@ -187,9 +184,9 @@ export async function DELETE(req) {
 	}
 }
 
-// PATCH - Mark note as read/unread (authenticated users)
+// PATCH - Mark note as read/unread (editor only)
 export async function PATCH(req) {
-	const auth = authenticate(req, ['samarakoonkumara@gmail.com']);
+	const auth = await requireAccess(req);
 	if (auth.error) {
 		return new Response(JSON.stringify({ error: auth.error }), { status: auth.status });
 	}
@@ -204,10 +201,10 @@ export async function PATCH(req) {
 			);
 		}
 
-		const sql = 'UPDATE ordering_notes SET is_read = ? WHERE id = ?';
-		const [result] = await db.query(sql, [is_read ? 1 : 0, id]);
+		const sql = 'UPDATE lottery.ordering_notes SET is_read = $1 WHERE id = $2';
+		const result = await db.query(sql, [is_read ? 1 : 0, id]);
 
-		if (result.affectedRows === 0) {
+		if (result.rowCount === 0) {
 			return new Response(JSON.stringify({ error: 'Note not found' }), { status: 404 });
 		}
 
