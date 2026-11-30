@@ -1,9 +1,9 @@
 // app/api/daily_records/initialise/route.js
-import { authenticate } from '@/lib/auth';
+import { requireAccess } from '@/lib/auth';
 import db from '@/lib/db';
 
 export async function POST(req) {
-  const auth = authenticate(req,['samarakoonkumara@gmail.com']);
+  const auth = await requireAccess(req);
   if (auth.error) {
     return new Response(JSON.stringify({ error: auth.error }), { status: auth.status });
   }
@@ -17,58 +17,36 @@ export async function POST(req) {
 
   let conn;
   try {
-    conn = await db.getConnection();
-    await conn.beginTransaction();
+    conn = await db.connect();
+    await conn.query('BEGIN');
 
-    // Check if a record already exists for this shop and date
-    const [existingRecords] = await conn.query(
-      'SELECT id FROM daily_records WHERE shop_id = ? AND date = ?',
-      [shop_id, date]
+    const { price_per_lottery, lottery_quantity } = data;
+    const total_worth = price_per_lottery * lottery_quantity;
+    const values = [shop_id, date, price_per_lottery, lottery_quantity, total_worth];
+    const { rows: [inserted] } = await conn.query(
+      `INSERT INTO lottery.daily_records (shop_id, date, price_per_lottery, lottery_quantity, total_worth, step, completed)
+       VALUES ($1, $2, $3, $4, $5, 1, 0)
+       ON CONFLICT (shop_id, date) DO NOTHING RETURNING id`,
+      values,
     );
 
-    if (existingRecords.length > 0) {
-      // Record exists, return its ID
-      const recordId = existingRecords[0].id;
-      
-      // Update the existing record with step 1 data
-      const { price_per_lottery, lottery_quantity } = data;
-      const total_worth = price_per_lottery * lottery_quantity;
-      
-      await conn.query(
-        'UPDATE daily_records SET price_per_lottery = ?, lottery_quantity = ?, total_worth = ?, step = 1 WHERE id = ?',
-        [price_per_lottery, lottery_quantity, total_worth, recordId]
-      );
-      
-      await conn.commit();
-      return new Response(JSON.stringify({ 
-        recordId: recordId, 
-        message: 'Record updated successfully' 
-      }), { status: 200 });
-    } else {
-      // Create a new record
-      const { price_per_lottery, lottery_quantity } = data;
-      const total_worth = price_per_lottery * lottery_quantity;
-      
-      const [result] = await conn.query(
-        'INSERT INTO daily_records (shop_id, date, price_per_lottery, lottery_quantity, total_worth, step, completed) VALUES (?, ?, ?, ?, ?, 1, 0)',
-        [shop_id, date, price_per_lottery, lottery_quantity, total_worth]
-      );
-      
-      const insertedId = result.insertId;
-      
-      await conn.commit();
-      return new Response(JSON.stringify({ 
-        recordId: insertedId, 
-        message: 'New record created successfully' 
-      }), { status: 201 });
-    }
+    const record = inserted ?? (await conn.query(
+      `UPDATE lottery.daily_records
+          SET price_per_lottery = $3, lottery_quantity = $4, total_worth = $5, step = 1
+        WHERE shop_id = $1 AND date = $2 RETURNING id`,
+      values,
+    )).rows[0];
+    if (!record) throw new Error('The record was removed during initialization');
+
+    await conn.query('COMMIT');
+    return new Response(JSON.stringify({
+      recordId: record.id,
+      message: inserted ? 'New record created successfully' : 'Record updated successfully',
+    }), { status: inserted ? 201 : 200 });
   } catch (error) {
-    if (conn) await conn.rollback();
+    if (conn) await conn.query('ROLLBACK');
     console.error('POST /daily_records/initialise error:', error);
-    return new Response(JSON.stringify({ 
-      error: 'Failed to save record', 
-      details: error.message 
-    }), { status: 500 });
+    return new Response(JSON.stringify({ error: 'Failed to save record' }), { status: 500 });
   } finally {
     if (conn) conn.release();
   }

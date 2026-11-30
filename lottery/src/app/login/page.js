@@ -1,13 +1,10 @@
 'use client';
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
-import Image from 'next/image';
 export default function Login() {
   const [gmail, setGmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isSendingEmail, setIsSendingEmail] = useState(false);
-  const router = useRouter();
 
   const handleForgotPassword = async (e) => {
     e.preventDefault();
@@ -26,7 +23,7 @@ export default function Login() {
 
       const data = await res.json();
       if (res.ok) {
-        alert('Password recovery email sent! Check your inbox (and spam folder).');
+        alert(data.message);
       } else {
         alert(data.error || 'Failed to send recovery email.');
       }
@@ -49,7 +46,10 @@ export default function Login() {
       });
       
       if (res.ok) {
-        router.push('/');
+        window.location.replace('/');
+      } else if (res.status === 429 || res.status === 503) {
+        const data = await res.json();
+        alert(data.error);
       } else {
         alert('Login failed. Please check your credentials and try again.');
       }
@@ -122,6 +122,7 @@ export default function Login() {
 
           <div className="text-sm">
               <button
+                type="button"
                 onClick={handleForgotPassword}
                 disabled={isSendingEmail}
                 className="font-medium text-[#253433] hover:text-teal-900 disabled:opacity-50"

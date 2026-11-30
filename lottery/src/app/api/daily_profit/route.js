@@ -1,12 +1,16 @@
 import db from '@/lib/db';
-import { authenticate } from '@/lib/auth';
+import { requireAccess } from '@/lib/auth';
 
-// GET - Public: list daily profits, with optional filters
+// GET - List daily profits, with optional filters
 // Query params supported:
 // - id: number (fetch single by id)
 // - date: YYYY-MM-DD (exact date)
 // - from, to: YYYY-MM-DD (date range)
 export async function GET(req) {
+	const auth = await requireAccess(req);
+	if (auth.error) {
+		return new Response(JSON.stringify({ error: auth.error }), { status: auth.status });
+	}
 	try {
 		const { searchParams } = new URL(req.url);
 		const id = searchParams.get('id');
@@ -18,37 +22,31 @@ export async function GET(req) {
 		const params = [];
 
 		if (id) {
-			where.push('id = ?');
-			params.push(id);
+			where.push(`id = $${params.push(id)}`);
 		}
 		if (date) {
-			where.push('date = ?');
-			params.push(date);
+			where.push(`date = $${params.push(date)}`);
 		}
-		if (from && to) {
-			where.push('date BETWEEN ? AND ?');
-			params.push(from, to);
-		} else if (from) {
-			where.push('date >= ?');
-			params.push(from);
-		} else if (to) {
-			where.push('date <= ?');
-			params.push(to);
+		if (from) {
+			where.push(`date >= $${params.push(from)}`);
+		}
+		if (to) {
+			where.push(`date <= $${params.push(to)}`);
 		}
 
 		const sql = `
 			SELECT 
 				id,
-				DATE_FORMAT(date, '%Y-%m-%d') AS date,
+				TO_CHAR(date, 'YYYY-MM-DD') AS date,
 				kumara_profit,
 				manager_profit,
-				(kumara_profit + manager_profit) AS total_profit
-			FROM daily_profit
+				(kumara_profit::bigint + manager_profit) AS total_profit
+			FROM lottery.daily_profit
 			${where.length ? 'WHERE ' + where.join(' AND ') : ''}
 			ORDER BY date DESC, id DESC
 		`;
 
-		const [rows] = await db.query(sql, params);
+		const { rows } = await db.query(sql, params);
 		return new Response(JSON.stringify(rows), { status: 200 });
 	} catch (error) {
 		console.error('GET /api/daily_profit error:', error);
@@ -58,12 +56,12 @@ export async function GET(req) {
 
 // POST - Create a new daily profit record (editor only)
 export async function POST(req) {
-	// Assumption: editor gmail is 'samarakoonkumara@gmail.com'. Adjust if different.
-	const auth = authenticate(req, ['samarakoonkumara@gmail.com']);
+	const auth = await requireAccess(req);
 	if (auth.error) {
 		return new Response(JSON.stringify({ error: auth.error }), { status: auth.status });
 	}
 
+	let conn;
 	try {
 		const { date, kumara_profit, manager_profit } = await req.json();
 
@@ -89,44 +87,36 @@ export async function POST(req) {
 			);
 		}
 
-		// First, check if a record exists for this date
-		const checkSql = 'SELECT id FROM daily_profit WHERE date = ?';
-		const [existingRecords] = await db.query(checkSql, [date]);
-
-		if (existingRecords.length > 0) {
-			// Record exists, update it instead
-			const updateSql = 'UPDATE daily_profit SET kumara_profit = ?, manager_profit = ? WHERE date = ?';
-			await db.query(updateSql, [kumara_profit, manager_profit, date]);
-			return new Response(
-				JSON.stringify({ 
-					message: 'Daily profit record updated successfully (existing date found)',
-					action: 'updated',
-					total_profit: kumara_profit + manager_profit
-				}), 
-				{ status: 200 }
-			);
-		} else {
-			// No existing record, create new one
-			const insertSql = 'INSERT INTO daily_profit (date, kumara_profit, manager_profit) VALUES (?, ?, ?)';
-			await db.query(insertSql, [date, kumara_profit, manager_profit]);
-			return new Response(
-				JSON.stringify({ 
-					message: 'Daily profit record created successfully',
-					action: 'created',
-					total_profit: kumara_profit + manager_profit
-				}), 
-				{ status: 201 }
-			);
+		conn = await db.connect();
+		await conn.query('BEGIN');
+		// Preserve the imported non-unique date index while serializing saves for the same date.
+		await conn.query("SELECT pg_advisory_xact_lock(hashtext('lottery.daily_profit'), $1::date - DATE '2000-01-01')", [date]);
+		const values = [date, kumara_profit, manager_profit];
+		const { rowCount } = await conn.query(
+			'UPDATE lottery.daily_profit SET kumara_profit = $2, manager_profit = $3 WHERE date = $1',
+			values,
+		);
+		if (!rowCount) {
+			await conn.query('INSERT INTO lottery.daily_profit (date, kumara_profit, manager_profit) VALUES ($1, $2, $3)', values);
 		}
+		await conn.query('COMMIT');
+		return new Response(JSON.stringify({
+			message: rowCount ? 'Daily profit record updated successfully (existing date found)' : 'Daily profit record created successfully',
+			action: rowCount ? 'updated' : 'created',
+			total_profit: kumara_profit + manager_profit,
+		}), { status: rowCount ? 200 : 201 });
 	} catch (error) {
+		if (conn) await conn.query('ROLLBACK');
 		console.error('POST /api/daily_profit error:', error);
 		return new Response(JSON.stringify({ error: 'Server error' }), { status: 500 });
+	} finally {
+		conn?.release();
 	}
 }
 
 // PUT - Update an existing daily profit record (by id or by date) (editor only)
 export async function PUT(req) {
-	const auth = authenticate(req, ['samarakoonkumara@gmail.com']);
+	const auth = await requireAccess(req);
 	if (auth.error) {
 		return new Response(JSON.stringify({ error: auth.error }), { status: auth.status });
 	}
@@ -155,10 +145,10 @@ export async function PUT(req) {
 
 		let sql, params;
 		if (id) {
-			sql = 'UPDATE daily_profit SET date = COALESCE(?, date), kumara_profit = ?, manager_profit = ? WHERE id = ?';
+			sql = 'UPDATE lottery.daily_profit SET date = COALESCE($1, date), kumara_profit = $2, manager_profit = $3 WHERE id = $4';
 			params = [date ?? null, kumara_profit, manager_profit, id];
 		} else if (date) {
-			sql = 'UPDATE daily_profit SET kumara_profit = ?, manager_profit = ? WHERE date = ?';
+			sql = 'UPDATE lottery.daily_profit SET kumara_profit = $1, manager_profit = $2 WHERE date = $3';
 			params = [kumara_profit, manager_profit, date];
 		} else {
 			return new Response(
@@ -167,8 +157,8 @@ export async function PUT(req) {
 			);
 		}
 
-		const [result] = await db.query(sql, params);
-		if (result.affectedRows === 0) {
+		const result = await db.query(sql, params);
+		if (result.rowCount === 0) {
 			return new Response(JSON.stringify({ error: 'Daily profit record not found' }), { status: 404 });
 		}
 		return new Response(JSON.stringify({ 
@@ -177,7 +167,7 @@ export async function PUT(req) {
 		}), { status: 200 });
 	} catch (error) {
 		// Handle unique key conflict when changing date
-		if (error && error.code === 'ER_DUP_ENTRY') {
+		if (error && error.code === '23505') {
 			return new Response(
 				JSON.stringify({ error: 'Another profit record already exists for this date' }),
 				{ status: 409 }
@@ -190,7 +180,7 @@ export async function PUT(req) {
 
 // DELETE - Remove a daily profit record (by id or by date) (editor only)
 export async function DELETE(req) {
-	const auth = authenticate(req, ['samarakoonkumara@gmail.com']);
+	const auth = await requireAccess(req);
 	if (auth.error) {
 		return new Response(JSON.stringify({ error: auth.error }), { status: auth.status });
 	}
@@ -202,10 +192,10 @@ export async function DELETE(req) {
 
 		let sql, params;
 		if (id) {
-			sql = 'DELETE FROM daily_profit WHERE id = ?';
+			sql = 'DELETE FROM lottery.daily_profit WHERE id = $1';
 			params = [id];
 		} else if (date) {
-			sql = 'DELETE FROM daily_profit WHERE date = ?';
+			sql = 'DELETE FROM lottery.daily_profit WHERE date = $1';
 			params = [date];
 		} else {
 			return new Response(
@@ -214,8 +204,8 @@ export async function DELETE(req) {
 			);
 		}
 
-		const [result] = await db.query(sql, params);
-		if (result.affectedRows === 0) {
+		const result = await db.query(sql, params);
+		if (result.rowCount === 0) {
 			return new Response(JSON.stringify({ error: 'Daily profit record not found' }), { status: 404 });
 		}
 		return new Response(JSON.stringify({ message: 'Daily profit record deleted successfully' }), { status: 200 });

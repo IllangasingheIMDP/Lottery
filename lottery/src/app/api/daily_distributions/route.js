@@ -1,5 +1,5 @@
 import db from '@/lib/db';
-import { authenticate } from '@/lib/auth';
+import { requireAccess } from '@/lib/auth';
 
 export const maxDuration = 60;
 
@@ -8,18 +8,16 @@ function computeDayType(dateStr, override) {
 	if (override && ['WEEKDAY','SATURDAY','SUNDAY','HOLIDAY'].includes(override)) {
 		return override;
 	}
-	const d = new Date(dateStr + 'T00:00:00'); // ensure no timezone shift
-	const day = d.getUTCDay(); // 0 Sunday ... 6 Saturday
-	// Correct mapping: 0=Sunday, 6=Saturday
-	if (day === 6) return 'SUNDAY';
-	if (day === 5) return 'SATURDAY';
+	const day = new Date(dateStr + 'T00:00:00Z').getUTCDay();
+	if (day === 0) return 'SUNDAY';
+	if (day === 6) return 'SATURDAY';
 	return 'WEEKDAY';
 }
 
 // GET /api/daily_distributions?shop_id=..&date=YYYY-MM-DD
 // Returns effective rules for the given shop & date (date-specific if exists, else general by computed day_type)
 export async function GET(req) {
-	const auth = authenticate(req, ['samarakoonkumara@gmail.com']);
+	const auth = await requireAccess(req);
 	if (auth.error) {
 		return new Response(JSON.stringify({ error: auth.error }), { status: auth.status });
 	}
@@ -34,12 +32,12 @@ export async function GET(req) {
 
 	let conn;
 	try {
-		conn = await db.getConnection();
+		conn = await db.connect();
 
 		// Fetch all lotteries for consistent listing
-		const [lotteries] = await conn.query(`
+		const { rows: lotteries } = await conn.query(`
 			SELECT id, name, category
-			FROM lottery_types
+			FROM lottery.lottery_types
 			ORDER BY name
 		`);
 
@@ -49,16 +47,16 @@ export async function GET(req) {
 				return new Response(JSON.stringify({ error: 'Invalid day_type' }), { status: 400 });
 			}
 			// Pick the latest row per lottery to avoid stale duplicates
-			const [generalRules] = await conn.query(`
+			const { rows: generalRules } = await conn.query(`
 				SELECT dr.rule_id, dr.lottery_id, dr.quantity, dr.day_type, lt.name, lt.category
-				FROM distribution_rules dr
+				FROM lottery.distribution_rules dr
 				JOIN (
 					SELECT lottery_id, MAX(rule_id) AS max_id
-					FROM distribution_rules
-					WHERE shop_id = ? AND date IS NULL AND day_type = ?
+					FROM lottery.distribution_rules
+					WHERE shop_id = $1 AND date IS NULL AND day_type = $2
 					GROUP BY lottery_id
 				) m ON dr.lottery_id = m.lottery_id AND dr.rule_id = m.max_id
-				JOIN lottery_types lt ON dr.lottery_id = lt.id
+				JOIN lottery.lottery_types lt ON dr.lottery_id = lt.id
 				ORDER BY lt.name
 			`, [shopId, explicitDayType]);
 			const byIdGeneral = new Map(generalRules.map(r => [r.lottery_id, r]));
@@ -77,11 +75,11 @@ export async function GET(req) {
 		}
 
 		// First try date-specific rules
-		const [dateSpecific] = await conn.query(`
+		const { rows: dateSpecific } = await conn.query(`
 			SELECT dr.rule_id, dr.lottery_id, dr.quantity, dr.day_type, lt.name, lt.category
-			FROM distribution_rules dr
-			JOIN lottery_types lt ON dr.lottery_id = lt.id
-			WHERE dr.shop_id = ? AND dr.date = ?
+			FROM lottery.distribution_rules dr
+			JOIN lottery.lottery_types lt ON dr.lottery_id = lt.id
+			WHERE dr.shop_id = $1 AND dr.date = $2
 			ORDER BY lt.name
 		`, [shopId, date]);
 
@@ -99,16 +97,16 @@ export async function GET(req) {
 
 		const computedDayType = computeDayType(date);
 		// Pick the latest row per lottery to avoid stale duplicates
-		const [generalRules] = await conn.query(`
+		const { rows: generalRules } = await conn.query(`
 			SELECT dr.rule_id, dr.lottery_id, dr.quantity, dr.day_type, lt.name, lt.category
-			FROM distribution_rules dr
+			FROM lottery.distribution_rules dr
 			JOIN (
 				SELECT lottery_id, MAX(rule_id) AS max_id
-				FROM distribution_rules
-				WHERE shop_id = ? AND date IS NULL AND day_type = ?
+				FROM lottery.distribution_rules
+				WHERE shop_id = $1 AND date IS NULL AND day_type = $2
 				GROUP BY lottery_id
 			) m ON dr.lottery_id = m.lottery_id AND dr.rule_id = m.max_id
-			JOIN lottery_types lt ON dr.lottery_id = lt.id
+			JOIN lottery.lottery_types lt ON dr.lottery_id = lt.id
 			ORDER BY lt.name
 		`, [shopId, computedDayType]);
 
@@ -133,7 +131,7 @@ export async function GET(req) {
 // POST - Upsert multiple rules for a specific date (or general if date=null) for a shop.
 // Payload: { shop_id, date, day_type?, rules: [{ lottery_id, quantity }] }
 export async function POST(req) {
-	const auth = authenticate(req, ['samarakoonkumara@gmail.com']);
+	const auth = await requireAccess(req);
 	if (auth.error) {
 		return new Response(JSON.stringify({ error: auth.error }), { status: auth.status });
 	}
@@ -161,63 +159,56 @@ export async function POST(req) {
 
 	let conn;
 	try {
-		conn = await db.getConnection();
-		await conn.beginTransaction();
+		const values = new Map();
+		for (const rule of rules) {
+			const lotteryId = Number(rule.lottery_id);
+			const quantity = Number(rule.quantity);
+			if (!Number.isInteger(lotteryId) || lotteryId <= 0 || rule.quantity == null || !Number.isInteger(quantity)) {
+				return new Response(JSON.stringify({ error: 'Each rule must have a lottery ID and integer quantity' }), { status: 400 });
+			}
+			values.set(lotteryId, quantity);
+		}
 
-		// For general rules (date is null), clear existing rows first to avoid duplicates
-		if (!date) {
+		conn = await db.connect();
+		await conn.query('BEGIN');
+
+		if (date) {
+			// Serialize recalculation of totals for the same date across shops.
+			await conn.query("SELECT pg_advisory_xact_lock(hashtext('lottery.daily_orders'), $1::date - DATE '2000-01-01')", [date]);
+		} else {
+			// A unique key permits multiple NULL dates, so serialize replacement per shop.
+			await conn.query('SELECT id FROM lottery.shops WHERE id = $1 FOR NO KEY UPDATE', [shopId]);
 			await conn.query(
-				`DELETE FROM distribution_rules WHERE shop_id = ? AND date IS NULL AND day_type = ?`,
+				`DELETE FROM lottery.distribution_rules WHERE shop_id = $1 AND date IS NULL AND day_type = $2`,
 				[shopId, dayType]
 			);
 		}
 
-		const values = [];
-		for (const r of rules) {
-			if (!r.lottery_id || r.quantity == null || isNaN(r.quantity)) {
-				await conn.rollback();
-				return new Response(JSON.stringify({ error: 'Each rule must have lottery_id and numeric quantity' }), { status: 400 });
-			}
-			values.push([shopId, r.lottery_id, date || null, dayType, Number(r.quantity)]);
-		}
-
-		const BATCH_SIZE = 500;
-		for (let i = 0; i < values.length; i += BATCH_SIZE) {
-			const batch = values.slice(i, i + BATCH_SIZE);
-			await conn.query(
-				`
-				INSERT INTO distribution_rules (shop_id, lottery_id, date, day_type, quantity)
-				VALUES ?
-				ON DUPLICATE KEY UPDATE quantity = VALUES(quantity)
-				`,
-				[batch]
-			);
-		}
+		await conn.query(
+			`INSERT INTO lottery.distribution_rules (shop_id, lottery_id, date, day_type, quantity)
+			 SELECT $1::int, lottery_id, $2::date, $3::lottery.distribution_day, quantity
+			 FROM unnest($4::int[], $5::int[]) AS rules(lottery_id, quantity)
+			 ON CONFLICT (shop_id, lottery_id, date, day_type) DO UPDATE SET quantity = EXCLUDED.quantity`,
+			[shopId, date || null, dayType, [...values.keys()], [...values.values()]],
+		);
 
 		// If this is a date-specific save, update daily_orders to reflect totals across all shops
 		if (date) {
-			// Compute totals per lottery type for the given date
-			const [totals] = await conn.query(`
-				SELECT dr.lottery_id AS lottery_type_id, SUM(dr.quantity) AS total_quantity
-				FROM distribution_rules dr
-				WHERE dr.date = ?
-				GROUP BY dr.lottery_id
-			`, [date]);
-
-			if (totals && totals.length > 0) {
-				const values = totals.map(t => [date, t.lottery_type_id, Number(t.total_quantity)]);
-				await conn.query(`
-					INSERT INTO daily_orders (date, lottery_type_id, quantity)
-					VALUES ?
-					ON DUPLICATE KEY UPDATE quantity = VALUES(quantity)
-				`, [values]);
-			}
+			await conn.query(
+				`INSERT INTO lottery.daily_orders (date, lottery_type_id, quantity)
+				 SELECT date, lottery_id, SUM(quantity)::int
+				 FROM lottery.distribution_rules
+				 WHERE date = $1
+				 GROUP BY date, lottery_id
+				 ON CONFLICT (date, lottery_type_id) DO UPDATE SET quantity = EXCLUDED.quantity`,
+				[date],
+			);
 		}
 
-		await conn.commit();
+		await conn.query('COMMIT');
 		return new Response(JSON.stringify({ message: 'Rules saved', shop_id: shopId, date: date || null, day_type: dayType, daily_orders_updated: Boolean(date) }), { status: 200 });
 	} catch (err) {
-		if (conn) await conn.rollback();
+		if (conn) await conn.query('ROLLBACK');
 		console.error('Error saving distribution rules:', err);
 		return new Response(JSON.stringify({ error: 'Server error' }), { status: 500 });
 	} finally {
@@ -228,7 +219,7 @@ export async function POST(req) {
 // DELETE - Remove date-specific rules (shop_id & date) OR general rules (shop_id & day_type & date=null)
 // Query params: shop_id & date OR shop_id & day_type (for general rules)
 export async function DELETE(req) {
-	const auth = authenticate(req, ['samarakoonkumara@gmail.com']);
+	const auth = await requireAccess(req);
 	if (auth.error) {
 		return new Response(JSON.stringify({ error: auth.error }), { status: auth.status });
 	}
@@ -246,21 +237,23 @@ export async function DELETE(req) {
 
 	let conn;
 	try {
-		conn = await db.getConnection();
-		await conn.beginTransaction();
+		conn = await db.connect();
+		await conn.query('BEGIN');
 
 		let affected = 0;
 		if (date) {
-			const [res] = await conn.query(`DELETE FROM distribution_rules WHERE shop_id = ? AND date = ?`, [shopId, date]);
-			affected += res.affectedRows;
+			await conn.query("SELECT pg_advisory_xact_lock(hashtext('lottery.daily_orders'), $1::date - DATE '2000-01-01')", [date]);
+			const res = await conn.query(`DELETE FROM lottery.distribution_rules WHERE shop_id = $1 AND date = $2`, [shopId, date]);
+			affected += res.rowCount;
 		} else {
-			const [res] = await conn.query(`DELETE FROM distribution_rules WHERE shop_id = ? AND date IS NULL AND day_type = ?`, [shopId, dayType]);
-			affected += res.affectedRows;
+			await conn.query('SELECT id FROM lottery.shops WHERE id = $1 FOR NO KEY UPDATE', [shopId]);
+			const res = await conn.query(`DELETE FROM lottery.distribution_rules WHERE shop_id = $1 AND date IS NULL AND day_type = $2`, [shopId, dayType]);
+			affected += res.rowCount;
 		}
-		await conn.commit();
+		await conn.query('COMMIT');
 		return new Response(JSON.stringify({ message: 'Rules deleted', affected }), { status: 200 });
 	} catch (err) {
-		if (conn) await conn.rollback();
+		if (conn) await conn.query('ROLLBACK');
 		console.error('Error deleting distribution rules:', err);
 		return new Response(JSON.stringify({ error: 'Server error' }), { status: 500 });
 	} finally {

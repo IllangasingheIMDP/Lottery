@@ -1,9 +1,9 @@
 // src/app/api/daily_records/unbalanced/route.js
-import { authenticate } from '@/lib/auth';
+import { requireAccess } from '@/lib/auth';
 import db from '@/lib/db';
 
 export async function GET(req) {
-  const auth = authenticate(req, ['samarakoonkumara@gmail.com']);
+  const auth = await requireAccess(req);
   if (auth.error) {
     return new Response(
       JSON.stringify({ error: auth.error }),
@@ -12,23 +12,22 @@ export async function GET(req) {
   }
 
   try {
-    const [records] = await db.query(`
+    const { rows: records } = await db.query(`
       SELECT 
-        DATE_FORMAT(dr.date, '%Y-%m-%d') AS date,
+        TO_CHAR(dr.date, 'YYYY-MM-DD') AS date,
         s.id AS shop_id,
         s.name AS shop_name,
         dr.balanced,dr.faulty_total_price,(dr.total_worth - ( dr.cash_given + dr.got_tickets_total_price)) AS remaining_balance,
-        CASE 
-          WHEN dr.faulty IS NOT NULL AND JSON_LENGTH(dr.faulty) > 0 THEN 1 
-          ELSE 0 
+        CASE jsonb_typeof(dr.faulty)
+          WHEN 'array' THEN (jsonb_array_length(dr.faulty) > 0)::int
+          WHEN 'object' THEN (dr.faulty <> '{}'::jsonb)::int
+          ELSE (dr.faulty IS NOT NULL)::int
         END AS has_faulty
-      FROM daily_records dr
-      JOIN shops s ON dr.shop_id = s.id
+      FROM lottery.daily_records dr
+      JOIN lottery.shops s ON dr.shop_id = s.id
       WHERE dr.balanced = 0 
       ORDER BY dr.date DESC, s.name
     `);
-    //OR (dr.faulty IS NOT NULL AND JSON_LENGTH(dr.faulty) > 0)
-       // console.log(records);
     // Group records by date
     const groupedRecords = records.reduce((acc, record) => {
       const date = record.date;
