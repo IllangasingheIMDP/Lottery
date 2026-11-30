@@ -208,8 +208,6 @@ After the import, select the `lottery` schema in Supabase Table Editor. Use a fr
 ![image](https://github.com/user-attachments/assets/9746b72b-d0e9-4b95-b411-1af3153d7355)
 
 - Edit NLB and DLB quantities in their respective tables, then save or cancel your changes.
-![image](https://github.com/user-attachments/assets/924541db-1567-4708-8574-07c461b78df6)
-
 ---
 
 ## 🛠️ Tech Stack
