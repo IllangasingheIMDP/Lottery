@@ -108,7 +108,19 @@ export default function Dashboard() {
       link: '/orders',
       text_color: 'bg-gradient-to-r from-white/100 via-red-200',
       color: 'bg-red-50/10 backdrop-blur-xl rounded-xl shadow-red-200 shadow-lg border border-white/20 hover:bg-red-100/50'
-    }
+    },
+    ...(canWrite ? [{
+      title: 'Publish Draw Results',
+      description: 'Enter daily DLB and NLB results',
+      icon: (
+        <svg aria-hidden="true" className="h-12 w-12 text-teal-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M8 14l3 3 5-6M6 4h12v16H6z" />
+        </svg>
+      ),
+      link: '/manage-results',
+      text_color: 'bg-gradient-to-r from-white to-teal-200',
+      color: 'bg-teal-50/10 backdrop-blur-xl rounded-xl shadow-teal-200 shadow-lg border border-white/20 hover:bg-teal-100/50',
+    }] : []),
   ];
 
   const handleLoadUnbalanced = async () => {

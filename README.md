@@ -145,7 +145,7 @@ This system digitizes traditional lottery business operations, reducing manual e
 
 ### Run locally against Supabase
 
-1. Install Node.js 20.9 or later. Open the `lottery/` application directory and run `npm ci`.
+1. Install Node.js 24 LTS. Open the `lottery/` application directory and run `npm ci`.
 2. Import the snapshot if your Supabase project is empty. Then run the PostgreSQL [auth migration](lottery/sql/supabase/auth.sql) once in the project's SQL Editor. It adds the auth tables and grants the existing owner read and write access while preserving the password hash.
 3. Create `lottery/.env.local` using [the example](lottery/.env.example). Set `DATABASE_URL` to your Session pooler URL from Supabase Connect. Replace the password placeholder with the URL-encoded password and remove the brackets. Set `DATABASE_CA_FILE` to the path to the Supabase root certificate, relative to the app directory or as an absolute path. [Supabase SSL guide](https://supabase.com/docs/guides/database/psql)
 4. Set `APP_ORIGIN=http://localhost:3000`, run `npm run dev`, and open exactly that origin. Sign in using your existing password. Local tests against Supabase will use that project's data.
@@ -163,6 +163,14 @@ This system digitizes traditional lottery business operations, reducing manual e
 - From the `lottery` directory, run `node scripts/hash-password.mjs` and enter a password at the hidden prompt. Copy the resulting Argon2id hash into the admin SQL. Existing bcrypt passwords still work.
 - Users sign in once after the upgrade to establish a new session. The session lasts 180 days from its last renewal. While the app is visible, it checks for renewal in the background and rotates the session token once a day. Logout, password reset, and account disablement revoke access server-side.
 - Run [`auth_cleanup.sql`](lottery/sql/supabase/auth_cleanup.sql) periodically, such as daily, to remove expired auth data.
+
+### Daily draw results
+
+Apply [the draw results migration](lottery/sql/supabase/draw_results.sql) after the auth migration. Accounts with `read_write` access can open **Publish Draw Results** from the dashboard and enter results for any DLB or NLB lottery on the selected date. Anyone can open **/results** directly without signing in. Both pages show all lotteries for the selected date and support finding published results by draw number across dates.
+
+Use **Fetch official results** to read draws from the [DLB](https://dlb.lk/result/en) and [NLB](https://www.nlb.lk/results) sites. The fetch date defaults to yesterday before 6 p.m. Sri Lanka time and today from 6 p.m. Choose a different date in **Date to fetch** to load it directly. The publisher page opens that date after fetching. The importer checks the latest listings and the first archive page when a lottery has a newer draw. Open **Review official draw** to load the published values and the source link into the existing form. Results become public only after a publisher clicks **Publish result**.
+
+The scraper uses the shared [draw format validator](lottery/src/lib/draw-results.mjs) before offering any result. DLB is fetched directly. NLB is loaded in Chromium because its results page requires a browser load. The deployment bundles Chromium for Linux. For local development, the app can use the installed Chrome or Edge at the standard path, or you can set `LOTTERY_CHROME_PATH` to the browser executable. Run the parser checks from `lottery/` with `node --test test/official-result-parsers.test.mjs`.
 
 ### Moving an Aiven MySQL dump to Supabase
 

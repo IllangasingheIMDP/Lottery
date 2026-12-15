@@ -2,12 +2,14 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useCanWrite } from '@/components/session-provider';
 
 export default function Header() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const pathname = usePathname();
+  const canWrite = useCanWrite();
 
   useEffect(() => {
     const fetchUser = async () => {
@@ -56,6 +58,7 @@ export default function Header() {
     { name: 'Manage Shops', href: '/manage-shops' },
     { name: 'Daily Distributions', href: '/daily_distributions' },
     { name: 'Lottery Records', href: '/lottery-records' },
+    ...(canWrite ? [{ name: 'Publish Results', href: '/manage-results' }] : []),
     
     // { name: 'Ordering Notes', href: '/ordering_notes' },
     { name: 'Orders', href: '/orders' },
@@ -64,20 +67,20 @@ export default function Header() {
 
   return (
     <header className="rounded-b-3xl bg-gradient-to-r from-[#181c2b] via-[#23263a] to-[#181c2b] shadow-lg shadow-blue-900/40 border-b border-blue-900/30 backdrop-blur-xl">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between h-16 items-center">
           {/* Logo and desktop navigation */}
           <div className="flex items-center">
-            <Link href="/" className="text-2xl font-extrabold bg-gradient-to-r from-blue-400 via-cyan-300 to-purple-400 bg-clip-text text-transparent tracking-tight drop-shadow-lg">
+            <Link href="/" className="text-2xl xl:text-xl xl:whitespace-nowrap font-extrabold bg-gradient-to-r from-blue-400 via-cyan-300 to-purple-400 bg-clip-text text-transparent tracking-tight drop-shadow-lg">
               Lottery Management
             </Link>
             {/* Desktop navigation */}
-            <nav className="hidden md:ml-8 md:flex md:space-x-2 items-center">
+            <nav className="hidden xl:ml-4 xl:flex items-center">
               {navigation.map((item) => (
                 <Link
                   key={item.name}
                   href={item.href}
-                  className={`px-4 py-2 rounded-xl transition-all duration-200 text-sm font-semibold
+                  className={`px-2.5 py-2 rounded-xl transition-all duration-200 text-sm font-semibold whitespace-nowrap
                   ${
                     pathname === item.href
                       ? 'bg-gradient-to-r from-blue-700 via-blue-500 to-cyan-500 text-white shadow-lg shadow-blue-900/30'
@@ -95,11 +98,11 @@ export default function Header() {
           <div className="flex items-center">
             {!loading && user && (
               <>
-                <div className="hidden md:flex md:items-center">
+                <div className="hidden xl:flex xl:items-center">
                   <div className="h-9 w-9 rounded-full bg-gradient-to-br from-blue-600 via-cyan-400 to-purple-500 flex items-center justify-center text-white font-bold shadow-lg shadow-blue-900/30 border-2 border-blue-400">
                     {user.username ? user.username[0].toUpperCase() : '?'}
                   </div>
-                  <span className="ml-3 text-base font-semibold text-blue-100">{user.username}</span>
+                  <span className="ml-3 max-w-28 truncate text-base font-semibold text-blue-100">{user.username}</span>
                 </div>
                 <button 
                   onClick={handleLogout}
@@ -111,7 +114,7 @@ export default function Header() {
             )}
 
             {/* Mobile menu button */}
-            <div className="flex md:hidden ml-2">
+            <div className="flex xl:hidden ml-2">
               <button
                 type="button"
                 className="inline-flex items-center justify-center p-2 rounded-lg text-blue-200 hover:text-white hover:bg-blue-900/40 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-cyan-400"
@@ -159,7 +162,7 @@ export default function Header() {
       </div>
 
       {/* Mobile menu */}
-      <div className={`${mobileMenuOpen ? 'block' : 'hidden'} md:hidden bg-[#23263a] border-t border-blue-900/30 shadow-lg shadow-blue-900/20`}>
+      <div className={`${mobileMenuOpen ? 'block' : 'hidden'} xl:hidden bg-[#23263a] border-t border-blue-900/30 shadow-lg shadow-blue-900/20`}>
         <div className="pt-2 pb-3 space-y-1">
           {navigation.map((item) => (
             <Link
@@ -179,8 +182,8 @@ export default function Header() {
         ))}
       </div>
       {/* User info in mobile menu */}
-      {!loading && user && (
-        <div className="pt-4 pb-3 border-t border-blue-900/30">
+      {mobileMenuOpen && !loading && user && (
+        <div className="xl:hidden pt-4 pb-3 border-t border-blue-900/30">
           <div className="flex items-center px-4">
             <div className="flex-shrink-0">
               <div className="h-10 w-10 rounded-full bg-gradient-to-br from-blue-600 via-cyan-400 to-purple-500 flex items-center justify-center text-white font-bold shadow-lg shadow-blue-900/30 border-2 border-blue-400">
