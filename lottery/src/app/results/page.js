@@ -3,8 +3,6 @@ import { getResultsView } from '@/lib/published-results';
 import { sinhalaResults } from '@/lib/public-results-si';
 import styles from '@/components/draw-results.module.css';
 
-export const dynamic = 'force-dynamic';
-
 export const metadata = {
   title: sinhalaResults.title,
   description: sinhalaResults.description,
