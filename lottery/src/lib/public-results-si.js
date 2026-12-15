@@ -48,7 +48,7 @@ export const sinhalaLotteries = {
   'nlb-handahana': ['හඳහන', 'png'],
   'nlb-mega-power': ['මෙගා පවර්', 'png'],
   'nlb-dhana-nidhanaya': ['ධන නිධානය', 'png'],
-  'nlb-jaya': ['එන්. එල්. බී. ජය', 'png'],
+  'nlb-jaya': ['ජය', 'png'],
   'nlb-ada-sampatha': ['අද සම්පත', 'png'],
   'nlb-suba-dawasak': ['සුබ දවසක්', 'png'],
   'nlb-ayubo': ['ආයුබෝ', 'png'],
