@@ -1,19 +1,36 @@
+import { unstable_cache } from 'next/cache';
 import db from '@/lib/db';
 import { defaultPublishingDate, isDrawDate, parseDrawNumber, todayInColombo } from '@/lib/draw-results.mjs';
 
+const PUBLIC_RESULTS_TTL_SECONDS = 2 * 60 * 60;
+export const PUBLIC_RESULTS_CACHE_TAG = 'public-draw-results';
+
+const cacheDailyResults = unstable_cache(async (date) => {
+  const view = await listPublishedResults({ date, drawNumber: null });
+  return { view, expiresAt: Date.now() + PUBLIC_RESULTS_TTL_SECONDS * 1000 };
+}, ['public-daily-draw-results'], {
+  revalidate: PUBLIC_RESULTS_TTL_SECONDS,
+  tags: [PUBLIC_RESULTS_CACHE_TAG],
+});
+
+async function getPublicResults(date) {
+  const cached = await cacheDailyResults(date);
+  // Next can serve stale entries while revalidating. Read fresh results once the two hours are up.
+  return Date.now() < cached.expiresAt ? cached.view : listPublishedResults({ date, drawNumber: null });
+}
+
 export async function getResultsView({ date: rawDate, draw: rawDraw }, { publishing = false, now = new Date() } = {}) {
   const date = isDrawDate(rawDate) ? rawDate : null;
-  const drawNumber = parseDrawNumber(rawDraw);
-  if ((rawDate && !date) || (rawDraw && !drawNumber)) {
+  const drawNumber = publishing ? parseDrawNumber(rawDraw) : null;
+  if ((rawDate && !date) || (publishing && rawDraw && !drawNumber)) {
     return { date, filterDate: date, drawNumber, error: 'invalidFilters' };
   }
 
   const today = todayInColombo(now);
   try {
-    const view = await listPublishedResults({
-      date: date ?? (publishing && !drawNumber ? defaultPublishingDate(now) : null),
-      drawNumber,
-    });
+    const view = publishing
+      ? await listPublishedResults({ date: date ?? (drawNumber ? null : defaultPublishingDate(now)), drawNumber })
+      : await getPublicResults(date);
     return { ...view, date: view.date ?? (drawNumber ? null : today), filterDate: date, drawNumber };
   } catch (error) {
     console.error('Loading draw results failed', error.code ?? error.name);

@@ -117,14 +117,16 @@ export default function ResultsBrowser({ view, publishing = false }) {
             ? <input id="results-date" name="date" type="date" defaultValue={filterDate ?? ''} />
             : <SinhalaDateInput id="results-date" initialDate={filterDate} />}
         </div>
-        <label className={styles.field}>
-          <span>{copy.number}</span>
-          <input name="draw" inputMode="numeric" pattern="[0-9]{1,10}" maxLength={10}
-            defaultValue={drawNumber ?? ''} aria-describedby="draw-search-hint" />
-        </label>
+        {publishing && (
+          <label className={styles.field}>
+            <span>{copy.number}</span>
+            <input name="draw" inputMode="numeric" pattern="[0-9]{1,10}" maxLength={10}
+              defaultValue={drawNumber ?? ''} aria-describedby="draw-search-hint" />
+          </label>
+        )}
         <button className={styles.primary} type="submit">{copy.search}</button>
         {(filterDate || drawNumber || error) && <Link className={styles.textLink} href={path}>{copy.clear}</Link>}
-        <p id="draw-search-hint" className={styles.filterHint}>{copy.searchHint}</p>
+        {publishing && <p id="draw-search-hint" className={styles.filterHint}>{copy.searchHint}</p>}
       </form>
 
       {error ? (
