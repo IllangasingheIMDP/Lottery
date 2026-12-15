@@ -1,5 +1,9 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  serverExternalPackages: ['@sparticuz/chromium', 'playwright-core'],
+  outputFileTracingIncludes: {
+    '/api/results/suggestions': ['./node_modules/@sparticuz/chromium/bin/*.br'],
+  },
   async headers() {
     return [
       {
