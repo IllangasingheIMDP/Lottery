@@ -206,7 +206,6 @@ After the import, select the `lottery` schema in Supabase Table Editor. Use a fr
 
 ### 3. **Daily Records**
 - Go to “Lottery Records” to log daily transactions for each shop—price, quantity, cash, returns, and notes.
-![2025-04-15 02 06 04](https://github.com/user-attachments/assets/1aea94c9-e6db-4560-afd9-b362ac1def6a)
 
 - records
 ![image](https://github.com/user-attachments/assets/233878c0-d019-41c1-ab55-a680adfc9122)
